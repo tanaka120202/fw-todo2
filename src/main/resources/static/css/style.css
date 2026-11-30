@@ -205,3 +205,50 @@ body {
     opacity: 0.5;
     cursor: default;
 }
+
+.tag-chips, .tag-input-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.tag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 16px;
+    padding: 4px 10px;
+    background: #e2e8f0;
+    color: #1e293b;
+}
+
+.tag-remove {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.tag-suggestions {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    max-height: 240px;
+    overflow-y: auto;
+    border: 1px solid #94a3b8;
+    border-radius: 7px;
+    background: white;
+}
+
+.tag-suggestions [role="option"] {
+    padding: 8px 12px;
+    cursor: pointer;
+}
+
+.tag-suggestions [role="option"]:hover,
+.tag-suggestions [aria-selected="true"] {
+    background: #e2e8f0;
+}

@@ -46,9 +46,11 @@
                 <label class="form-label" for="dueDate" th:text="#{todo.due}">期限</label>
                 <input class="form-input" type="date" th:field="*{dueDate}">
             </div>
+            <div th:replace="~{tag-fields :: editor}"></div>
             <button class="btn" type="submit" th:text="#{action.confirm}">確認する</button>
             <a class="btn sub" href="/todos" th:href="@{/todos}" th:text="#{action.back}">一覧へ</a>
         </form>
     </main>
+    <script th:src="@{/js/tag-autocomplete.js}" defer></script>
 </body>
 </html>

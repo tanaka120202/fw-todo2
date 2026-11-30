@@ -9,9 +9,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class SubtaskService {
     private final TodoMapper mapper;
+    private final TagService tags;
 
-    public SubtaskService(TodoMapper mapper) {
+    public SubtaskService(TodoMapper mapper, TagService tags) {
         this.mapper = mapper;
+        this.tags = tags;
     }
 
     @Transactional(readOnly = true)
@@ -20,6 +22,7 @@ public class SubtaskService {
         if (parent == null) {
             throw new TodoNotFoundException();
         }
+        parent.setTagNames(tags.findNames(parentId));
         return new Details(parent, mapper.findSubtasks(parentId));
     }
 

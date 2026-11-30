@@ -2,6 +2,7 @@ package com.example.todoapp2;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import org.springframework.format.annotation.DateTimeFormat;
 
@@ -25,6 +26,8 @@ import lombok.Data;
 public class Todo {
     private Long id;
     private Long parentId;
+    private List<@NotBlank(message = "{validation.tag.required}")
+                 @Size(max = 100, message = "{validation.tag.size}") String> tagNames;
     @NotBlank(message = "{validation.title.required}")
     @Size(max = 255, message = "{validation.title.size}")
     private String title;

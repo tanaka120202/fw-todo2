@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="editor" class="form-row tag-editor" th:attr="data-search-url=@{/api/tags/search},data-remove=#{tag.remove},data-failed=#{tag.failed},data-empty=#{tag.empty}">
+    <label class="form-label" for="tag-input" th:text="#{tag.title}">タグ</label>
+    <input type="hidden" name="_tagNames" value="on">
+    <div class="tag-chips">
+        <span class="tag-chip" th:each="name : ${todo.tagNames}">
+            <span th:text="${name}"></span>
+            <input type="hidden" name="tagNames" th:value="${name}">
+            <button type="button" class="tag-remove" th:aria-label="#{tag.remove}">×</button>
+        </span>
+    </div>
+    <div class="tag-input-row">
+        <input class="form-input" id="tag-input" type="text" maxlength="100" autocomplete="off"
+               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="tag-suggestions"
+               aria-describedby="tag-help tag-status">
+        <button class="btn sub tag-add" type="button" th:text="#{tag.add}">追加</button>
+    </div>
+    <p id="tag-help" th:text="#{tag.help}">候補を選ぶか、タグ名を入力して追加してください。</p>
+    <ul id="tag-suggestions" class="tag-suggestions" role="listbox" th:aria-label="#{tag.title}" hidden></ul>
+    <p id="tag-status" role="status"></p>
+    <th:block th:each="error : ${#fields.detailedErrors()}">
+        <p class="error" th:if="${#strings.startsWith(error.fieldName, 'tagNames')}" th:text="${error.message}"></p>
+    </th:block>
+</div>
+<div th:fragment="confirmation" class="form-row">
+    <span th:text="#{tag.title}">タグ</span>
+    <input type="hidden" name="_tagNames" value="on">
+    <span class="tag-chip" th:each="name : ${todo.tagNames}">
+        <span th:text="${name}"></span>
+        <input type="hidden" name="tagNames" th:value="${name}">
+    </span>
+</div>
+</body>
+</html>

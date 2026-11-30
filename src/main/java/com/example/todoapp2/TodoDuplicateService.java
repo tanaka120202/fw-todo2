@@ -21,7 +21,7 @@ public class TodoDuplicateService {
         if (mapper.lockIds(List.of(id), ownerId).isEmpty()) {
             throw new TodoNotFoundException();
         }
-        Todo source = mapper.findById(id, ownerId);
+        Todo source = todos.findById(id, account);
         Todo copy = new Todo();
         String title = source.getTitle();
         int titleLength = Math.min(title.codePointCount(0, title.length()), 250);
@@ -31,6 +31,7 @@ public class TodoDuplicateService {
         copy.setPriority(source.getPriority());
         copy.setDueDate(source.getDueDate());
         copy.setCompleted(false);
+        copy.setTagNames(source.getTagNames());
         if (todos.create(copy) != 1) {
             throw new IllegalStateException("ToDo duplication failed");
         }

@@ -29,6 +29,7 @@ public class TodoService {
     private final TodoChangeMapper changes;
     private final TodoAuditService audit;
     private final TodoAttachmentService attachments;
+    private final TagService tags;
 
     /**
      * ToDoの操作と関連データの処理に必要なサービスを組み立てます。
@@ -37,13 +38,15 @@ public class TodoService {
      * @param changes 確定した変更履歴を記録するマッパー
      * @param audit 操作の試行を独立して記録するサービス
      * @param attachments 添付ファイルの削除を予約するサービス
+     * @param tags タグの関連付けを保存するサービス
      */
     public TodoService(TodoMapper todoMapper, TodoChangeMapper changes, TodoAuditService audit,
-                       TodoAttachmentService attachments) {
+                       TodoAttachmentService attachments, TagService tags) {
         this.todoMapper = todoMapper;
         this.changes = changes;
         this.audit = audit;
         this.attachments = attachments;
+        this.tags = tags;
     }
 
     /**
@@ -119,7 +122,11 @@ public class TodoService {
      */
     @Transactional(readOnly = true)
     public Todo findById(Long id, AccountPrincipal account) {
-        return todoMapper.findById(id, ownerId(account));
+        Todo todo = todoMapper.findById(id, ownerId(account));
+        if (todo != null) {
+            todo.setTagNames(tags.findNames(id));
+        }
+        return todo;
     }
 
     /**
@@ -136,6 +143,7 @@ public class TodoService {
         String operationId = audit.recordAttempt("CREATE", null);
         int result = todoMapper.insert(todo, account.getId());
         if (result > 0) {
+            tags.save(todo.getId(), todo.getTagNames());
             changes.insertHistory(operationId, todo.getId(), "CREATE");
         }
         log.info("登録: id={}", todo.getId());
@@ -162,6 +170,7 @@ public class TodoService {
         }
         int result = todoMapper.update(todo, ownerId);
         if (result > 0) {
+            tags.save(todo.getId(), todo.getTagNames());
             changes.insertHistory(operationId, todo.getId(), "UPDATE");
             log.info("編集: id={}", todo.getId());
         }

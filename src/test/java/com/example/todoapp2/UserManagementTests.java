@@ -732,6 +732,76 @@ class UserManagementTests {
                 Integer.class, first)).isEqualTo(3);
     }
 
+    @Test
+    @Transactional
+    void tagsSurviveConfirmationAndCanBeSearchedUpdatedAndCleared() throws Exception {
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
+        var admin = login(mvc, "administrator", "admin-test-password");
+        var create = mvc.perform(get("/todos/new").session(admin)).andExpect(status().isOk()).andReturn();
+        String token = csrf(create);
+        assertThat(create.getResponse().getContentAsString()).contains("tag-autocomplete.js", "_tagNames", "tag-input");
+        mvc.perform(post("/todos/confirm").session(admin).param("_csrf", token)
+                .param("title", "Tagged fixture").param("category", "デザイン").param("priority", "2")
+                .param("tagNames", "Java", "Progress 10%"))
+                .andExpect(view().name("create-confirm"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("name=\"tagNames\" value=\"Java\"")));
+        mvc.perform(post("/todos/new").session(admin).param("_csrf", token).param("tagNames", "Java"))
+                .andExpect(view().name("create"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("value=\"Java\"")));
+        mvc.perform(post("/todos/confirm").session(admin).param("_csrf", token)
+                .param("tagNames", "x".repeat(101))).andExpect(view().name("create"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("タグ名は100文字以内")));
+        mvc.perform(post("/todos").session(admin).param("_csrf", token)
+                .param("title", "Tagged fixture").param("category", "デザイン").param("priority", "2")
+                .param("tagNames", "Java", " Java ", "Progress 10%"))
+                .andExpect(redirectedUrl("/todos"));
+        long id = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Tagged fixture'", Long.class);
+        TagMapper tags = context.getBean(TagMapper.class);
+        assertThat(tags.findNames(id)).containsExactly("Java", "Progress 10%");
+        mvc.perform(get("/api/tags/search")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/tags/search").session(admin).param("q", "Jav"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].name").value("Java"))
+                .andExpect(jsonPath("$[0].id").isNumber());
+        mvc.perform(get("/api/tags/search").session(admin).param("q", "%"))
+                .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].name").value("Progress 10%"));
+        mvc.perform(get("/api/tags/search").session(admin).param("q", ""))
+                .andExpect(content().json("[]"));
+        mvc.perform(get("/todos/{id}/edit", id).session(admin)).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("value=\"Java\"")));
+        mvc.perform(get("/todos/{id}", id).session(admin)).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Java")));
+        mvc.perform(post("/todos/{id}/confirm", id).session(admin).param("_csrf", token)
+                .param("title", "Tagged fixture").param("category", "デザイン").param("priority", "2")
+                .param("completed", "false")
+                .param("tagNames", "Java"))
+                .andExpect(view().name("edit-confirm"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("value=\"Java\"")));
+        mvc.perform(post("/todos/{id}", id).session(admin).param("_csrf", token)
+                .param("title", "Tagged fixture").param("category", "デザイン").param("priority", "2")
+                .param("completed", "false")
+                .param("tagNames", "Java"))
+                .andExpect(redirectedUrl("/todos"));
+        assertThat(tags.findNames(id)).containsExactly("Java");
+        mvc.perform(put("/api/todo/{id}", id).session(admin).contentType("application/json")
+                .content("{\"title\":\"Tagged fixture\",\"category\":\"デザイン\",\"priority\":2}"))
+                .andExpect(status().isOk());
+        assertThat(tags.findNames(id)).containsExactly("Java");
+        mvc.perform(post("/todo/{id}/duplicate", id).session(admin).param("_csrf", token))
+                .andExpect(status().is3xxRedirection());
+        long copyId = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Tagged fixture（コピー）'", Long.class);
+        assertThat(tags.findNames(copyId)).containsExactly("Java");
+        mvc.perform(post("/todos/{id}", id).session(admin).param("_csrf", token)
+                .param("title", "Tagged fixture").param("category", "デザイン").param("priority", "2")
+                .param("completed", "false")
+                .param("_tagNames", "on"))
+                .andExpect(redirectedUrl("/todos"));
+        assertThat(tags.findNames(id)).isEmpty();
+        mvc.perform(post("/todos/{id}/delete", copyId).session(admin).param("_csrf", token))
+                .andExpect(redirectedUrl("/todos"));
+        assertThat(tags.findNames(copyId)).isEmpty();
+    }
+
     private org.springframework.mock.web.MockHttpSession login(MockMvc mvc, String username, String password)
             throws Exception {
         var loginPage = mvc.perform(get("/login")).andExpect(status().isOk()).andReturn();

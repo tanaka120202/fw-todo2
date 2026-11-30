@@ -20,6 +20,7 @@
             <input type="hidden" th:field="*{category}">
             <input type="hidden" th:field="*{priority}">
             <input type="hidden" th:field="*{dueDate}">
+            <div th:replace="~{tag-fields :: confirmation}"></div>
             <div class="confirm-actions">
                 <button class="btn" type="submit" th:text="#{action.register}">登録する</button>
                 <button class="btn sub" type="submit" formaction="/todos/new" th:formaction="@{/todos/new}" th:text="#{action.revise}">書き直す</button>

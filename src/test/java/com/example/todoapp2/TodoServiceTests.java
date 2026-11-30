@@ -23,6 +23,7 @@ class TodoServiceTests {
     @Mock TodoChangeMapper changes;
     @Mock TodoAuditService audit;
     @Mock TodoAttachmentService attachments;
+    @Mock TagService tags;
     @InjectMocks TodoService service;
 
     @AfterEach

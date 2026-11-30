@@ -10,6 +10,7 @@
 <main class="container" th:with="parent=${details.parent}">
     <a class="link" th:href="@{/todos}" th:text="#{todo.list.link}">ToDo一覧へ</a>
     <h1 class="page-title" th:text="${parent.title}"></h1>
+    <span class="tag-chip" th:each="name : ${parent.tagNames}" th:text="${name}"></span>
     <p th:if="${!#strings.isEmpty(parent.detail)}" th:text="${parent.detail}"></p>
     <p th:if="${parent.dueDate != null}">
         <span th:text="#{todo.due}">期限</span>

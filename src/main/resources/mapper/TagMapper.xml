@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.todoapp2.TagMapper">
+    <select id="search" resultType="com.example.todoapp2.Tag">
+        SELECT id, name FROM tags
+        WHERE name LIKE CONCAT('%',
+            REPLACE(REPLACE(REPLACE(#{keyword}, '!', '!!'), '%', '!%'), '_', '!_'), '%') ESCAPE '!'
+        ORDER BY name, id LIMIT 20
+    </select>
+    <select id="findNames" resultType="java.lang.String">
+        SELECT tags.name FROM tags JOIN todo_tags ON tags.id = todo_tags.tag_id
+        WHERE todo_tags.todo_id = #{todoId} ORDER BY tags.name, tags.id
+    </select>
+    <insert id="ensureTag">
+        INSERT INTO tags (name) VALUES (#{name}) ON DUPLICATE KEY UPDATE name = name
+    </insert>
+    <insert id="attach">
+        INSERT INTO todo_tags (todo_id, tag_id)
+        SELECT #{todoId}, id FROM tags WHERE name = #{name}
+        ON DUPLICATE KEY UPDATE tag_id = tag_id
+    </insert>
+    <delete id="detachAll">
+        DELETE FROM todo_tags WHERE todo_id = #{todoId}
+    </delete>
+</mapper>
