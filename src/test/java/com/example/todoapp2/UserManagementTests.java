@@ -625,6 +625,64 @@ class UserManagementTests {
                 (username + ":" + password).getBytes(StandardCharsets.UTF_8));
     }
 
+    @Test
+    void duplicatesTasksThroughTheFormAndRollsBackWhenSubtasksFail() throws Exception {
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
+        var admin = login(mvc, "administrator", "admin-test-password");
+        long owner = users.findByUsername("administrator").getId();
+        jdbc.update("INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'USER')",
+                "duplicate-member", encoder.encode("duplicate-test-password"));
+        var member = login(mvc, "duplicate-member", "duplicate-test-password");
+        jdbc.update("INSERT INTO todos (title, detail, category, priority, due_date, completed, user_id) VALUES (?, 'Details', 'デザイン', 1, '2026-11-30', TRUE, ?)",
+                "複製元", owner);
+        long sourceId = jdbc.queryForObject("SELECT id FROM todos WHERE title = '複製元'", Long.class);
+        jdbc.update("INSERT INTO todos (parent_id, title, category, priority, completed, user_id) VALUES (?, 'Child', 'デザイン', 1, TRUE, ?)", sourceId, owner);
+        var list = mvc.perform(get("/todos").session(admin)).andExpect(status().isOk()).andReturn();
+        String token = csrf(list);
+        assertThat(list.getResponse().getContentAsString()).contains("/todo/" + sourceId + "/duplicate", "includeSubtasks");
+        mvc.perform(post("/todo/{id}/duplicate", sourceId).session(admin)).andExpect(status().isForbidden());
+        var memberList = mvc.perform(get("/todos").session(member)).andReturn();
+        mvc.perform(post("/todo/{id}/duplicate", sourceId).session(member).param("_csrf", csrf(memberList)))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/todo/{id}/duplicate", Long.MAX_VALUE).session(admin).param("_csrf", token))
+                .andExpect(status().isNotFound());
+        var result = mvc.perform(post("/todo/{id}/duplicate", sourceId).session(admin).param("_csrf", token)
+                .param("includeSubtasks", "true")).andExpect(status().is3xxRedirection()).andReturn();
+        long copyId = jdbc.queryForObject("SELECT id FROM todos WHERE title = '複製元（コピー）'", Long.class);
+        assertThat(result.getResponse().getRedirectedUrl()).isEqualTo("/todos/" + copyId);
+        var mapper = context.getBean(TodoMapper.class);
+        Todo copy = mapper.findById(copyId, owner);
+        assertThat(copy.getCompleted()).isFalse();
+        assertThat(copy.getDetail()).isEqualTo("Details");
+        assertThat(copy.getPriority()).isEqualTo(1);
+        assertThat(copy.getDueDate()).isEqualTo(java.time.LocalDate.of(2026, 11, 30));
+        assertThat(mapper.findSubtasks(copyId)).singleElement().satisfies(child -> {
+            assertThat(child.getTitle()).isEqualTo("Child");
+            assertThat(child.getCompleted()).isFalse();
+        });
+        mvc.perform(get("/todos/{id}", copyId).session(admin)).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("/todo/" + copyId + "/duplicate")));
+        mvc.perform(post("/todo/{id}/duplicate", copyId).session(admin).param("_csrf", token))
+                .andExpect(status().is3xxRedirection());
+        long parentOnlyId = jdbc.queryForObject("SELECT id FROM todos WHERE title = '複製元（コピー）（コピー）'", Long.class);
+        assertThat(mapper.findSubtasks(parentOnlyId)).isEmpty();
+        assertThat(mapper.findById(sourceId, owner).getCompleted()).isTrue();
+        assertThat(mapper.findSubtasks(sourceId).getFirst().getCompleted()).isTrue();
+
+        int count = jdbc.queryForObject("SELECT COUNT(*) FROM todos", Integer.class);
+        jdbc.execute("ALTER TABLE todos ADD CONSTRAINT reject_child_copy CHECK (parent_id IS NULL OR parent_id = " + sourceId + " OR parent_id = " + copyId + ")");
+        try {
+            mvc.perform(post("/todo/{id}/duplicate", sourceId).session(admin).param("_csrf", token)
+                    .param("includeSubtasks", "true")).andExpect(status().isInternalServerError());
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM todos", Integer.class)).isEqualTo(count);
+        } finally {
+            jdbc.execute("ALTER TABLE todos DROP CONSTRAINT reject_child_copy");
+            jdbc.update("DELETE FROM todos WHERE user_id = ?", owner);
+            jdbc.update("DELETE FROM users WHERE username = 'duplicate-member'");
+        }
+    }
+
     private org.springframework.mock.web.MockHttpSession login(MockMvc mvc, String username, String password)
             throws Exception {
         var loginPage = mvc.perform(get("/login")).andExpect(status().isOk()).andReturn();

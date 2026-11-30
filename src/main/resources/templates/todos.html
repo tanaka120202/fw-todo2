@@ -46,6 +46,8 @@
         <p th:if="${canReorder and todos.size() > 1}" th:text="#{sort.drag.help}">行の取っ手をドラッグして並び替えます。</p>
         <p th:if="${order == 'manual' and !canReorder}" th:text="#{sort.drag.filtered}">手動順の変更は絞り込みを解除して行ってください。</p>
         <p id="reorder-status" th:if="${canReorder}" role="status"></p>
+        <form th:each="todo : ${todos}" th:id="'duplicate-' + ${todo.id}"
+              th:action="@{/todo/{id}/duplicate(id=${todo.id})}" method="post"></form>
         <form action="/todos/delete" th:action="@{/todos/delete}" method="post" onsubmit="return confirmSelectedDeletion();">
         <button class="btn" type="submit" th:text="#{todo.bulk.delete}">選択した項目を削除</button>
         <table class="todo-table" th:unless="${#lists.isEmpty(todos)}">
@@ -74,7 +76,14 @@
                     <td th:text="${todo.priority == 1 ? #messages.msg('priority.high') : (todo.priority == 2 ? #messages.msg('priority.medium') : #messages.msg('priority.low'))}">中</td>
                     <td th:text="${todo.dueDate != null ? #temporals.format(todo.dueDate, 'yyyy-MM-dd') : #messages.msg('value.none')}">（入力なし）</td>
                     <td th:text="${todo.completed ? #messages.msg('todo.completed') : #messages.msg('todo.incomplete')}">未完了</td>
-                    <td><a class="link" th:href="@{/todos/{id}/edit(id=${todo.id})}" th:text="#{todo.edit}">編集</a> <a class="link" th:href="@{/todos/{id}/delete(id=${todo.id})}" th:text="#{todo.delete}">削除</a></td>
+                    <td>
+                        <a class="link" th:href="@{/todos/{id}/edit(id=${todo.id})}" th:text="#{todo.edit}">編集</a>
+                        <a class="link" th:href="@{/todos/{id}/delete(id=${todo.id})}" th:text="#{todo.delete}">削除</a>
+                        <label><input type="checkbox" name="includeSubtasks" value="true" checked th:attr="form='duplicate-' + ${todo.id}">
+                            <span th:text="#{todo.duplicate.subtasks}">サブタスクも複製</span>
+                        </label>
+                        <button class="btn" type="submit" th:attr="form='duplicate-' + ${todo.id}" th:text="#{todo.duplicate}">複製</button>
+                    </td>
                 </tr>
             </tbody>
         </table>

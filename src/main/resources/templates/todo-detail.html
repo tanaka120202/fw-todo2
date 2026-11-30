@@ -17,6 +17,12 @@
     </p>
     <p th:text="${parent.completed} ? #{todo.completed} : #{todo.incomplete}"></p>
     <a class="link" th:href="@{/todos/{id}/edit(id=${parent.id})}" th:text="#{todo.edit}">編集</a>
+    <form method="post" th:action="@{/todo/{id}/duplicate(id=${parent.id})}">
+        <label><input type="checkbox" name="includeSubtasks" value="true" checked>
+            <span th:text="#{todo.duplicate.subtasks}">サブタスクも複製</span>
+        </label>
+        <button class="btn" type="submit" th:text="#{todo.duplicate}">複製</button>
+    </form>
     <h2 th:text="#{subtask.title}">サブタスク</h2>
     <label for="subtask-progress" th:text="#{subtask.progress(${details.completedCount()},${details.children.size()},${details.progress()})}"></label>
     <progress id="subtask-progress" max="100" th:value="${details.progress()}"></progress>

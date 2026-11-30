@@ -32,6 +32,7 @@ public interface TodoMapper {
                            @Param("ownerId") Long ownerId);
 
     List<Todo> findSubtasks(long parentId);
+    int copySubtasks(@Param("sourceId") long sourceId, @Param("targetId") long targetId);
     int insertSubtask(@Param("parentId") long parentId, @Param("title") String title);
     int toggleSubtask(@Param("parentId") long parentId, @Param("childId") long childId);
     int deleteSubtask(@Param("parentId") long parentId, @Param("childId") long childId);

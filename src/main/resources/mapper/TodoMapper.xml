@@ -117,6 +117,15 @@
         SELECT id, title, completed, parent_id FROM todos WHERE parent_id = #{parentId} ORDER BY id
     </select>
 
+    <insert id="copySubtasks">
+        INSERT INTO todos (parent_id, user_id, title, detail, category, priority, due_date, completed)
+        SELECT target.id, target.user_id, child.title, child.detail, child.category, child.priority,
+               child.due_date, FALSE
+        FROM todos child CROSS JOIN todos target
+        WHERE child.parent_id = #{sourceId} AND target.id = #{targetId} AND target.parent_id IS NULL
+        ORDER BY child.id
+    </insert>
+
     <insert id="insertSubtask">
         INSERT INTO todos (parent_id, user_id, title, category, priority, completed)
         SELECT id, user_id, #{title}, category, priority, FALSE
