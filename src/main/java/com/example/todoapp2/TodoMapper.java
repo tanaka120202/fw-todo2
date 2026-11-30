@@ -14,6 +14,8 @@ public interface TodoMapper {
 
     int insert(@Param("todo") Todo todo, @Param("userId") long userId);
 
+    int insertBatch(@Param("todos") List<Todo> todos, @Param("userId") long userId);
+
     Todo findById(@Param("id") Long id, @Param("ownerId") Long ownerId);
 
     int update(@Param("todo") Todo todo, @Param("ownerId") Long ownerId);

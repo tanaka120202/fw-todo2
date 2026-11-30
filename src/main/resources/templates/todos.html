@@ -59,6 +59,7 @@
         <a class="link" href="/calendar" th:href="@{/calendar}" th:text="#{calendar.link}">カレンダーで見る</a>
         <a class="link" th:href="@{/todos/report.csv(keyword=${keyword},category=${category},order=${order})}"
            th:text="#{todo.report}">CSVをダウンロード</a>
+        <a class="link" th:href="@{/todos/import}" th:text="#{csv.import.title}">CSVからタスクを一括登録</a>
         <p id="todo-empty" th:if="${#lists.isEmpty(todos)}" th:text="#{todo.empty}">まだ1件も登録されていません</p>
         <p id="reorder-help" th:if="${canReorder}" th:hidden="${todos.size() < 2}" th:text="#{sort.drag.help}">行の取っ手をドラッグして並び替えます。</p>
         <p th:if="${order == 'manual' and !canReorder}" th:text="#{sort.drag.filtered}">手動順の変更は絞り込みを解除して行ってください。</p>

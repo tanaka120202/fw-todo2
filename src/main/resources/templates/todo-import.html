@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ja" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="#{csv.import.title}">CSVインポート</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<main class="container">
+    <nav th:replace="~{language :: menu}"></nav>
+    <h1 class="page-title" th:text="#{csv.import.title}">CSVからタスクを一括登録</h1>
+    <p th:text="#{csv.import.help}">テンプレートを使って...</p>
+    <a class="link" th:href="@{/todos/import/template.csv}" th:text="#{csv.import.template}">テンプレートCSVをダウンロード</a>
+    <p th:text="#{csv.import.columns}">必須列...</p>
+    <form th:action="@{/todos/import}" method="post" enctype="multipart/form-data">
+        <label for="csv-file" th:text="#{csv.import.file}">CSVファイル</label>
+        <input class="form-input" type="file" id="csv-file" name="file" accept=".csv,text/csv" required>
+        <button class="btn" type="submit" th:text="#{csv.import.submit}">検証して登録</button>
+    </form>
+    <section th:if="${importResult != null}" aria-live="polite">
+        <h2 th:text="#{csv.import.result}">インポート結果</h2>
+        <p th:text="#{csv.import.success(${importResult.imported})}">登録数</p>
+        <p th:if="${!importResult.errors.isEmpty()}" th:text="#{csv.import.error.count(${importResult.errors.size()})}">エラー件数</p>
+        <ul th:if="${!importResult.errors.isEmpty()}" class="error-list">
+            <li th:each="error : ${importResult.errors}">
+                <span th:if="${error.line > 0}" th:text="#{csv.import.line(${error.line})}">行番号</span>
+                <span th:text="#{${error.code}}">入力エラー</span>
+            </li>
+        </ul>
+    </section>
+    <a class="link" th:href="@{/todos}" th:text="#{todo.list.link}">一覧へ戻る</a>
+</main>
+<div th:replace="~{shortcuts :: controls}"></div>
+</body>
+</html>

@@ -51,6 +51,15 @@
                 COALESCE(#{todo.completed}, FALSE), #{userId})
     </insert>
 
+    <insert id="insertBatch" useGeneratedKeys="true" keyProperty="todos.id" keyColumn="id">
+        INSERT INTO todos (title, detail, category, priority, due_date, completed, user_id)
+        VALUES
+        <foreach collection="todos" item="todo" separator=",">
+            (#{todo.title}, #{todo.detail}, #{todo.category}, #{todo.priority}, #{todo.dueDate},
+             #{todo.completed}, #{userId})
+        </foreach>
+    </insert>
+
     <select id="findById" resultType="com.example.todoapp2.Todo">
         SELECT id, title, detail, category, priority,
                due_date, completed, created_at, updated_at
