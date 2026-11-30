@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ja" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{reminder.settings}">メール通知設定</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+<main class="container">
+    <h1 class="page-title" th:text="#{reminder.settings}">メール通知設定</h1>
+    <p th:text="#{reminder.help}"></p>
+    <p class="flash" role="status" th:if="${saved}" th:text="#{reminder.saved}"></p>
+    <form th:action="@{/settings/reminders}" method="post" th:object="${settings}">
+        <label class="form-label" for="email" th:text="#{reminder.email}">メールアドレス</label>
+        <input class="form-input" type="email" maxlength="254" th:field="*{email}">
+        <p class="error" th:if="${#fields.hasErrors('email')}" th:errors="*{email}"></p>
+        <button class="btn" type="submit" th:text="#{action.save}">保存する</button>
+    </form>
+    <a class="link" th:href="@{/todos}" th:text="#{todo.list.link}">ToDo一覧へ</a>
+</main>
+</body>
+</html>

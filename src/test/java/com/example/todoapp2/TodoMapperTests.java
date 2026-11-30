@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Transactional
 class TodoMapperTests {
     @Autowired TodoMapper mapper;
+    @Autowired ReminderMapper reminders;
     @Autowired JdbcTemplate jdbc;
     private long ownerId;
     private long otherOwnerId;
@@ -77,6 +78,24 @@ class TodoMapperTests {
         assertThat(mapper.deleteByIds(requested, ownerId)).isEqualTo(1);
         assertThat(mapper.findById(owned.getId(), null)).isNull();
         assertThat(mapper.findById(other.getId(), null)).isNotNull();
+    }
+
+    @Test
+    void remindersCountDueAndOverdueUnfinishedTodosForEnabledSubscribers() {
+        var today = LocalDate.of(2026, 5, 3);
+        reminders.saveEmail(ownerId, "owner@example.test");
+        reminders.saveEmail(otherOwnerId, "disabled@example.test");
+        jdbc.update("UPDATE users SET enabled = FALSE WHERE id = ?", otherOwnerId);
+        insert("Due today", today, ownerId);
+        insert("Overdue", today.minusDays(1), ownerId);
+        insert("Future", today.plusDays(1), ownerId);
+        insert("No due date", null, ownerId);
+        insert("Disabled user task", today, otherOwnerId);
+        var completed = insert("Completed", today, ownerId);
+        completed.setCompleted(true);
+        mapper.update(completed, ownerId);
+
+        assertThat(reminders.findDueRecipients(today)).containsExactly(new ReminderRecipient("owner@example.test", 2));
     }
 
     @AfterTransaction

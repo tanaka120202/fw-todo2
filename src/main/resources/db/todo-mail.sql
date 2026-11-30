@@ -1,0 +1,1 @@
+ALTER TABLE users ADD COLUMN reminder_email VARCHAR(254) NULL;

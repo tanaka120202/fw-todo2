@@ -388,6 +388,27 @@ class UserManagementTests {
                 Integer.class)).isZero();
     }
 
+    @Test
+    @Transactional
+    void configuresAndDisablesReminderAddressWithValidation() throws Exception {
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
+        var admin = login(mvc, "administrator", "admin-test-password");
+        var page = mvc.perform(get("/settings/reminders").session(admin))
+                .andExpect(status().isOk()).andExpect(view().name("reminder-settings")).andReturn();
+        String token = csrf(page);
+        mvc.perform(post("/settings/reminders").session(admin).param("_csrf", token).param("email", "invalid"))
+                .andExpect(status().isOk()).andExpect(model().attributeHasFieldErrors("settings", "email"));
+        mvc.perform(post("/settings/reminders").session(admin).param("_csrf", token).param("email", "owner@example.test"))
+                .andExpect(redirectedUrl("/settings/reminders"));
+        assertThat(jdbc.queryForObject("SELECT reminder_email FROM users WHERE username = 'administrator'", String.class))
+                .isEqualTo("owner@example.test");
+        mvc.perform(post("/settings/reminders").session(admin).param("_csrf", token).param("email", ""))
+                .andExpect(redirectedUrl("/settings/reminders"));
+        assertThat(jdbc.queryForObject("SELECT reminder_email FROM users WHERE username = 'administrator'", String.class))
+                .isNull();
+    }
+
     private void assertMcpTodoScope(MockMvc mvc, String credentials) throws Exception {
         var initialize = mvc.perform(mcpRequest(credentials).content("""
                 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{

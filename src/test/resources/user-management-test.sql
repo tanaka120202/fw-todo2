@@ -45,3 +45,5 @@ CREATE TABLE IF NOT EXISTS todo_attachments (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_todo_attachments_todo FOREIGN KEY (todo_id) REFERENCES todos(id) ON DELETE CASCADE
 );
+
+ALTER TABLE users ADD COLUMN reminder_email VARCHAR(254) NULL;

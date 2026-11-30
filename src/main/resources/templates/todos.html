@@ -12,6 +12,7 @@
         <p class="flash" th:if="${message != null}" th:text="#{${message}}">登録しました</p>
         <h1 class="page-title" th:text="#{todo.list}">一覧</h1>
         <a class="link" th:if="${admin}" th:href="@{/admin/users}" th:text="#{user.management}">ユーザー管理</a>
+        <a class="link" th:href="@{/settings/reminders}" th:text="#{reminder.settings}">メール通知設定</a>
         <form th:action="@{/logout}" method="post">
             <button class="btn" type="submit" th:text="#{auth.logout}">ログアウト</button>
         </form>
