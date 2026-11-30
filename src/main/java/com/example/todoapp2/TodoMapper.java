@@ -26,6 +26,11 @@ public interface TodoMapper {
 
     int deleteByIds(@Param("ids") List<Long> ids, @Param("ownerId") Long ownerId);
 
+    List<Long> lockOrderableIds(@Param("ownerId") Long ownerId);
+
+    int updateDisplayOrder(@Param("ids") List<Long> ids, @Param("offset") int offset,
+                           @Param("ownerId") Long ownerId);
+
     List<Todo> findSubtasks(long parentId);
     int insertSubtask(@Param("parentId") long parentId, @Param("title") String title);
     int toggleSubtask(@Param("parentId") long parentId, @Param("childId") long childId);

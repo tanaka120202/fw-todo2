@@ -31,13 +31,16 @@
                 AND due_date &lt;= #{to}
             </if>
         </where>
-        ORDER BY due_date
+        ORDER BY
         <choose>
+            <when test="order == 'manual'">
+                CASE WHEN display_order IS NULL THEN 1 ELSE 0 END, display_order, id
+            </when>
             <when test="order == 'desc'">
-                DESC
+                due_date DESC
             </when>
             <otherwise>
-                ASC
+                due_date ASC
             </otherwise>
         </choose>
     </select>
@@ -130,5 +133,27 @@
 
     <update id="setParentCompleted">
         UPDATE todos SET completed = #{completed} WHERE id = #{parentId} AND parent_id IS NULL
+    </update>
+
+    <select id="lockOrderableIds" resultType="java.lang.Long">
+        SELECT id FROM todos WHERE parent_id IS NULL
+        <include refid="ownerCondition"/>
+        ORDER BY id FOR UPDATE
+    </select>
+
+    <update id="updateDisplayOrder">
+        UPDATE todos
+        SET display_order = CASE id
+            <foreach collection="ids" item="id" index="index">
+                WHEN #{id} THEN #{offset} + #{index} + 1
+            </foreach>
+            ELSE display_order
+        END
+        WHERE parent_id IS NULL
+        <include refid="ownerCondition"/>
+        AND id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
     </update>
 </mapper>

@@ -180,3 +180,15 @@ body {
 .calendar-grid .calendar-overdue {
     color: #b91c1c;
 }
+
+.todo-drag-handle {
+    cursor: grab;
+    display: inline-block;
+    margin-inline-end: 0.35rem;
+    padding: 0.2rem 0.35rem;
+    user-select: none;
+}
+
+.todo-drag-handle:active {
+    cursor: grabbing;
+}

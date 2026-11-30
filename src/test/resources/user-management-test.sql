@@ -79,3 +79,5 @@ CREATE TABLE IF NOT EXISTS todo_template_items (
     PRIMARY KEY (template_id, position),
     CONSTRAINT fk_todo_template_items_template FOREIGN KEY (template_id) REFERENCES todo_templates(id) ON DELETE CASCADE
 );
+
+ALTER TABLE todos ADD COLUMN display_order INT NULL;

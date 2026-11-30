@@ -556,6 +556,45 @@ class UserManagementTests {
                 .isEqualTo(2);
     }
 
+    @Test
+    @Transactional
+    void reordersOnlyTheCompleteOwnedListAndRendersItsSavedOrder() throws Exception {
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
+        jdbc.update("INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'USER')",
+                "reorder-member", encoder.encode("reorder-test-password"));
+        long owner = jdbc.queryForObject("SELECT id FROM users WHERE username = 'reorder-member'", Long.class);
+        jdbc.update("INSERT INTO todos (title, category, priority, user_id) VALUES ('Order Alpha', 'デザイン', 1, ?)", owner);
+        jdbc.update("INSERT INTO todos (title, category, priority, user_id) VALUES ('Order Beta', 'デザイン', 1, ?)", owner);
+        jdbc.update("INSERT INTO todos (title, category, priority, display_order) VALUES ('Private row', 'デザイン', 1, 9)");
+        long alpha = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Order Alpha'", Long.class);
+        long beta = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Order Beta'", Long.class);
+        long other = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Private row'", Long.class);
+        var member = login(mvc, "reorder-member", "reorder-test-password");
+        String url = "/api/todo/reorder";
+        mvc.perform(put(url).session(member).contentType("application/json")
+                .content("{\"ids\":[\"" + beta + "\",\"" + alpha + "\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
+        mvc.perform(get("/api/todo").session(member).param("order", "manual"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].title").value("Order Beta"))
+                .andExpect(jsonPath("$.data[1].title").value("Order Alpha"));
+        mvc.perform(get("/todos").session(member).param("order", "manual"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-reorder-url=\"/api/todo/reorder\"")));
+        mvc.perform(get("/todos").session(member).param("order", "manual").param("keyword", "Alpha"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("data-reorder-url="))));
+        mvc.perform(put(url).session(member).contentType("application/json")
+                .content("{\"ids\":[" + alpha + "," + other + "]}")).andExpect(status().isConflict());
+        mvc.perform(put(url).session(member).contentType("application/json")
+                .content("{\"ids\":[" + alpha + "," + alpha + "]}")).andExpect(status().isBadRequest());
+        mvc.perform(put(url).session(member).contentType("application/json")
+                .content("{\"ids\":[" + alpha + "]}")).andExpect(status().isConflict());
+        assertThat(jdbc.queryForObject("SELECT display_order FROM todos WHERE id = ?", Integer.class, other)).isEqualTo(9);
+        assertThat(jdbc.queryForObject("SELECT display_order FROM todos WHERE id = ?", Integer.class, beta)).isEqualTo(1);
+    }
+
     private void assertMcpTodoScope(MockMvc mvc, String credentials) throws Exception {
         var initialize = mvc.perform(mcpRequest(credentials).content("""
                 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{

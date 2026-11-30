@@ -63,7 +63,7 @@ public class HomeController {
      *
      * @param keyword タイトル検索文字列
      * @param category 選択されたカテゴリー
-     * @param order {@code desc} は期限の降順、それ以外は昇順
+     * @param order {@code manual} は手動順、{@code desc} は期限の降順、それ以外は期限の昇順
      * @param model 検索結果や表示値を保持する画面モデル
      * @param account 現在ログインしているアカウント
      * @return 一覧画面のビュー名 {@code todos}
@@ -74,11 +74,12 @@ public class HomeController {
                         @RequestParam(name = "category", defaultValue = "") String category,
                         @RequestParam(name = "order", defaultValue = "asc") String order,
                         Model model, @AuthenticationPrincipal AccountPrincipal account) {
-        String sortOrder = "desc".equals(order) ? "desc" : "asc";
+        String sortOrder = "manual".equals(order) || "desc".equals(order) ? order : "asc";
         model.addAttribute("todos", todoService.search(keyword, category, sortOrder));
         model.addAttribute("keyword", keyword);
         model.addAttribute("category", category);
         model.addAttribute("order", sortOrder);
+        model.addAttribute("canReorder", "manual".equals(sortOrder) && keyword.isEmpty() && category.isEmpty());
         model.addAttribute("admin", account.isAdmin());
         return "todos";
     }

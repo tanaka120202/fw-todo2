@@ -35,6 +35,7 @@
             <button class="btn" type="submit" th:text="#{action.filter}">絞り込む</button>
             <a class="link" th:href="@{/todos(keyword=${keyword},category=${category},order='asc')}" th:text="#{sort.asc}">期限が近い順</a>
             <a class="link" th:href="@{/todos(keyword=${keyword},category=${category},order='desc')}" th:text="#{sort.desc}">期限が遠い順</a>
+            <a class="link" th:href="@{/todos(order='manual')}" th:text="#{sort.manual}">手動順</a>
         </form>
         <a class="btn" href="/todos/new" th:href="@{/todos/new}" th:text="#{todo.new}">新規登録</a>
         <a class="link" th:href="@{/todo-templates}" th:text="#{template.list}">ToDoテンプレート</a>
@@ -42,6 +43,9 @@
         <a class="link" th:href="@{/todos/report.csv(keyword=${keyword},category=${category},order=${order})}"
            th:text="#{todo.report}">CSVをダウンロード</a>
         <p th:if="${#lists.isEmpty(todos)}" th:text="#{todo.empty}">まだ1件も登録されていません</p>
+        <p th:if="${canReorder and todos.size() > 1}" th:text="#{sort.drag.help}">行の取っ手をドラッグして並び替えます。</p>
+        <p th:if="${order == 'manual' and !canReorder}" th:text="#{sort.drag.filtered}">手動順の変更は絞り込みを解除して行ってください。</p>
+        <p id="reorder-status" th:if="${canReorder}" role="status"></p>
         <form action="/todos/delete" th:action="@{/todos/delete}" method="post" onsubmit="return confirmSelectedDeletion();">
         <button class="btn" type="submit" th:text="#{todo.bulk.delete}">選択した項目を削除</button>
         <table class="todo-table" th:unless="${#lists.isEmpty(todos)}">
@@ -56,10 +60,16 @@
                     <th th:text="#{action.actions}">操作</th>
                 </tr>
             </thead>
-            <tbody>
-                <tr th:each="todo : ${todos}">
+            <tbody th:attr="data-reorder-url=${canReorder} ? @{/api/todo/reorder} : null,
+                            data-saving=#{sort.saving},data-saved=#{sort.saved},
+                            data-conflict=#{sort.conflict},data-failed=#{sort.failed}">
+                <tr th:each="todo : ${todos}" th:attr="data-todo-id=${todo.id}">
                     <td><input type="checkbox" name="ids" th:value="${todo.id}" class="todo-checkbox" th:aria-label="#{todo.select.one}"></td>
-                    <td><a class="link" th:href="@{/todos/{id}(id=${todo.id})}" th:text="${todo.title}">やること</a></td>
+                    <td>
+                        <span th:if="${canReorder and todos.size() > 1}" class="todo-drag-handle" draggable="true"
+                              th:title="#{sort.drag.handle}" aria-hidden="true">⠿</span>
+                        <a class="link" th:href="@{/todos/{id}(id=${todo.id})}" th:text="${todo.title}">やること</a>
+                    </td>
                     <td th:text="${#messages.msgOrNull('category.' + todo.category) ?: (#messages.msgOrNull('category.' + todo.category) ?: todo.category)}">ジャンル</td>
                     <td th:text="${todo.priority == 1 ? #messages.msg('priority.high') : (todo.priority == 2 ? #messages.msg('priority.medium') : #messages.msg('priority.low'))}">中</td>
                     <td th:text="${todo.dueDate != null ? #temporals.format(todo.dueDate, 'yyyy-MM-dd') : #messages.msg('value.none')}">（入力なし）</td>
@@ -69,6 +79,7 @@
             </tbody>
         </table>
         </form>
+        <script th:if="${canReorder}" th:src="@{/js/todo-reorder.js}" defer></script>
         <script th:inline="javascript">
             const selectAll = document.getElementById('select-all');
             const todoCheckboxes = document.querySelectorAll('.todo-checkbox');
