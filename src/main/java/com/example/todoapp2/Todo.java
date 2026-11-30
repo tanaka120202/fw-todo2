@@ -11,6 +11,16 @@ import jakarta.validation.constraints.Size;
 
 import lombok.Data;
 
+/**
+ * ToDoの識別子、内容、期限、完了状態、作成・更新日時を保持します。MyBatisでデータベースの行と対応付けられ、Thymeleaf画面では入力モデルも兼ねます。
+ *
+ * @author fw-todo2 contributors
+ * @version 0.0.1-SNAPSHOT
+ * @since 0.0.1
+ * @see TodoMapper
+ * @see HomeController
+ * @see com.example.todoapp2.api.TodoRequest
+ */
 @Data
 public class Todo {
     private Long id;

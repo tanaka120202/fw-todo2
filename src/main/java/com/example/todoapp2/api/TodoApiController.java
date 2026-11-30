@@ -25,8 +25,21 @@ import com.example.todoapp2.TodoService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
+/**
+ * ToDoのJSON APIを提供します。{@code /api/todo} は共通形式 {@link TodoApiResponse} を使い、{@code /api/todos} は既存画面との互換形式を使います。
+ *
+ * @author fw-todo2 contributors
+ * @version 0.0.1-SNAPSHOT
+ * @since 0.0.1
+ * @see TodoService
+ * @see TodoRequest
+ * @see TodoDto
+ */
 @RestController
 public class TodoApiController {
+    /**
+     * 共通形式を使うToDo APIの基点パスです。
+     */
     public static final String BASE_PATH = "/api/todo";
     private static final String LEGACY_PATH = "/api/todos";
 
@@ -34,11 +47,29 @@ public class TodoApiController {
 
     private final MessageSource messages;
 
+    /**
+     * APIの処理に使うサービスと翻訳メッセージの取得元を設定します。
+     *
+     * @param todoService ToDoの読み書きを行うサービス
+     * @param messages 応答メッセージの翻訳を取得するメッセージソース
+     */
     public TodoApiController(TodoService todoService, MessageSource messages) {
         this.todoService = todoService;
         this.messages = messages;
     }
 
+    /**
+     * 条件と権限に一致するToDo一覧を取得します。
+     *
+     * @param httpRequest コンテキストパスとAPIの経路を判定するHTTPリクエスト
+     * @param keyword タイトルに含まれる文字列。空文字列または {@code null} で指定なし
+     * @param category カテゴリーの完全一致条件。空文字列または {@code null} で指定なし
+     * @param order 期限の並び順。{@code desc} が降順、それ以外は昇順
+     * @param from 検索開始日（当日を含む）。{@code null} の場合は下限なし
+     * @param to 検索終了日（当日を含む）。{@code null} の場合は上限なし
+     * @return ToDo一覧を含む {@code 200 OK} 応答
+     * @throws org.springframework.security.access.AccessDeniedException ログイン中のアカウントを取得できない場合
+     */
     @GetMapping(value = {BASE_PATH, LEGACY_PATH}, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> todos(HttpServletRequest httpRequest,
             @RequestParam(name = "keyword", defaultValue = "") String keyword,
@@ -54,6 +85,15 @@ public class TodoApiController {
         return ResponseEntity.ok(successBody(httpRequest, "api.list", todos));
     }
 
+    /**
+     * 指定されたToDoを取得します。
+     *
+     * @param id 操作対象のToDo ID
+     * @param httpRequest コンテキストパスとAPIの経路を判定するHTTPリクエスト
+     * @return ToDoを含む {@code 200 OK} 応答
+     * @throws TodoNotFoundException 対象のToDoが存在しないか、操作権限がない場合
+     * @throws org.springframework.security.access.AccessDeniedException ログイン中のアカウントを取得できない場合
+     */
     @GetMapping({BASE_PATH + "/{id}", LEGACY_PATH + "/{id}"})
     public ResponseEntity<?> get(@PathVariable("id") Long id, HttpServletRequest httpRequest) {
         Todo todo = todoService.findById(id);
@@ -63,6 +103,15 @@ public class TodoApiController {
         return ResponseEntity.ok(successBody(httpRequest, "api.get", TodoDto.from(todo)));
     }
 
+    /**
+     * JSON入力からToDoを新規登録します。
+     *
+     * @param request 登録時のJSON入力を検証した結果
+     * @param httpRequest コンテキストパスとAPIの経路を判定するHTTPリクエスト
+     * @return 保存したToDoと {@code Location} ヘッダーを含む {@code 201 Created} 応答
+     * @throws org.springframework.security.access.AccessDeniedException ログイン中のアカウントを取得できない場合
+     * @throws org.springframework.dao.DataAccessException ToDoや監査履歴のデータベース操作に失敗した場合
+     */
     @PostMapping({BASE_PATH, LEGACY_PATH})
     public ResponseEntity<?> create(@Valid @RequestBody TodoRequest request, HttpServletRequest httpRequest) {
         Todo todo = request.toTodo();
@@ -73,6 +122,17 @@ public class TodoApiController {
                 .body(successBody(httpRequest, "api.create", TodoDto.from(saved)));
     }
 
+    /**
+     * パスで指定されたToDoを更新します。
+     *
+     * @param id 操作対象のToDo ID
+     * @param request 更新時のJSON入力を検証した結果。完了状態の省略は未完了として扱う
+     * @param httpRequest コンテキストパスとAPIの経路を判定するHTTPリクエスト
+     * @return 保存したToDoを含む {@code 200 OK} 応答
+     * @throws TodoNotFoundException 対象のToDoが存在しないか、操作権限がない場合
+     * @throws org.springframework.security.access.AccessDeniedException ログイン中のアカウントを取得できない場合
+     * @throws org.springframework.dao.DataAccessException ToDoや監査履歴のデータベース操作に失敗した場合
+     */
     @PutMapping({BASE_PATH + "/{id}", LEGACY_PATH + "/{id}"})
     public ResponseEntity<?> update(@PathVariable("id") Long id, @Valid @RequestBody TodoRequest request,
                                     HttpServletRequest httpRequest) {
@@ -90,6 +150,16 @@ public class TodoApiController {
         return ResponseEntity.ok(successBody(httpRequest, "api.update", TodoDto.from(saved)));
     }
 
+    /**
+     * 指定されたToDoを削除します。
+     *
+     * @param id 操作対象のToDo ID
+     * @param httpRequest 現在のHTTPリクエスト
+     * @return 本文のない {@code 204 No Content} 応答
+     * @throws TodoNotFoundException 対象のToDoが存在しないか、操作権限がない場合
+     * @throws org.springframework.security.access.AccessDeniedException ログイン中のアカウントを取得できない場合
+     * @throws org.springframework.dao.DataAccessException ToDoや監査履歴のデータベース操作に失敗した場合
+     */
     @DeleteMapping({BASE_PATH + "/{id}", LEGACY_PATH + "/{id}"})
     public ResponseEntity<?> delete(@PathVariable("id") Long id, HttpServletRequest httpRequest) {
         if (todoService.delete(id) == 0) {
