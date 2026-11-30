@@ -28,14 +28,17 @@ import jakarta.validation.Valid;
 @Controller
 public class HomeController {
     private final TodoService todoService;
+    private final SmartDateParser dateParser;
 
     /**
      * 画面操作に必要なToDoサービスを設定します。
      *
      * @param todoService ToDoの読み書きを行うサービス
+     * @param dateParser 自然言語で入力した期限を変換するサービス
      */
-    public HomeController(TodoService todoService) {
+    public HomeController(TodoService todoService, SmartDateParser dateParser) {
         this.todoService = todoService;
+        this.dateParser = dateParser;
     }
 
     /**
@@ -104,6 +107,7 @@ public class HomeController {
      */
     @PostMapping("/todos/confirm")
     public String confirm(@Valid @ModelAttribute("todo") Todo todo, BindingResult bindingResult) {
+        parseDueDate(todo, bindingResult);
         if (bindingResult.hasErrors()) {
             return "create";
         }
@@ -131,7 +135,10 @@ public class HomeController {
      * @throws org.springframework.dao.DataAccessException ToDoや監査履歴のデータベース操作に失敗した場合
      */
     @PostMapping("/todos")
-    public String store(@ModelAttribute("todo") Todo todo, RedirectAttributes redirectAttributes) {
+    public String store(@ModelAttribute("todo") Todo todo, BindingResult bindingResult,
+                        RedirectAttributes redirectAttributes) {
+        parseDueDate(todo, bindingResult);
+        if (bindingResult.hasErrors()) return "create";
         todoService.create(todo);
         redirectAttributes.addFlashAttribute("message", "todo.created");
         return "redirect:/todos";
@@ -167,6 +174,7 @@ public class HomeController {
     @PostMapping("/todos/{id}/confirm")
     public String confirmEdit(@PathVariable("id") Long id, @Valid @ModelAttribute("todo") Todo todo, BindingResult bindingResult) {
         todo.setId(id);
+        parseDueDate(todo, bindingResult);
         if (bindingResult.hasErrors()) {
             return "edit";
         }
@@ -198,8 +206,11 @@ public class HomeController {
      * @throws org.springframework.dao.DataAccessException ToDoや監査履歴のデータベース操作に失敗した場合
      */
     @PostMapping("/todos/{id}")
-    public String update(@PathVariable("id") Long id, @ModelAttribute("todo") Todo todo, RedirectAttributes redirectAttributes) {
+    public String update(@PathVariable("id") Long id, @ModelAttribute("todo") Todo todo,
+                         BindingResult bindingResult, RedirectAttributes redirectAttributes) {
         todo.setId(id);
+        parseDueDate(todo, bindingResult);
+        if (bindingResult.hasErrors()) return "edit";
         int updated = todoService.update(todo);
         if (updated == 0) {
             throw new TodoNotFoundException();
@@ -245,6 +256,16 @@ public class HomeController {
         }
         redirectAttributes.addFlashAttribute("message", "todo.deleted");
         return "redirect:/todos";
+    }
+
+    private void parseDueDate(Todo todo, BindingResult bindingResult) {
+        if (todo.getDueDateText() == null || todo.getDueDateText().isBlank()) return;
+        var date = dateParser.parse(todo.getDueDateText());
+        if (date.isEmpty()) {
+            bindingResult.rejectValue("dueDateText", "date.invalid");
+        } else {
+            todo.setDueDate(date.get());
+        }
     }
 
     /**

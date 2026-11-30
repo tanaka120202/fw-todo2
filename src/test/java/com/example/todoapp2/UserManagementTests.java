@@ -862,6 +862,63 @@ class UserManagementTests {
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].description").value("Create a new task"));
     }
 
+    @Test
+    @Transactional
+    void smartDatesArePreviewedValidatedAndSavedThroughTaskForms() throws Exception {
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
+        mvc.perform(get("/api/date/parse").param("input", "明日")).andExpect(status().isUnauthorized());
+        var admin = login(mvc, "administrator", "admin-test-password");
+        var today = java.time.LocalDate.now(SmartDateParser.ZONE);
+        var tomorrow = today.plusDays(1);
+        mvc.perform(get("/api/date/parse").session(admin).param("input", "明日"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.date").value(tomorrow.toString()))
+                .andExpect(jsonPath("$.data.baseDate").value(today.toString()));
+        mvc.perform(get("/api/date/parse").session(admin).param("input", "2月30日"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.success").value(false));
+        mvc.perform(get("/api/date/parse").session(admin)).andExpect(status().isBadRequest());
+        var page = mvc.perform(get("/todos/new").session(admin)).andExpect(status().isOk()).andReturn();
+        assertThat(page.getResponse().getContentAsString()).contains("dueDateText", "smart-date.js", "date-preview");
+        String token = csrf(page);
+        mvc.perform(post("/todos/confirm").session(admin).param("_csrf", token)
+                .param("title", "Smart date fixture").param("category", "デザイン").param("priority", "2")
+                .param("dueDateText", "明日"))
+                .andExpect(view().name("create-confirm"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(tomorrow.toString())));
+        mvc.perform(post("/todos/confirm").session(admin).param("_csrf", token)
+                .param("title", "Smart date fixture").param("category", "デザイン").param("priority", "2")
+                .param("dueDateText", "2月30日"))
+                .andExpect(view().name("create")).andExpect(model().attributeHasFieldErrors("todo", "dueDateText"));
+        mvc.perform(post("/todos").session(admin).param("_csrf", token)
+                .param("title", "Invalid smart date").param("dueDateText", "未定"))
+                .andExpect(view().name("create"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM todos WHERE title = 'Invalid smart date'", Integer.class)).isZero();
+        mvc.perform(post("/todos").session(admin).param("_csrf", token)
+                .param("title", "Smart date fixture").param("category", "デザイン").param("priority", "2")
+                .param("dueDateText", "明日"))
+                .andExpect(redirectedUrl("/todos"));
+        long id = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Smart date fixture'", Long.class);
+        var mapper = context.getBean(TodoMapper.class);
+        assertThat(mapper.findById(id, null).getDueDate()).isEqualTo(tomorrow);
+        mvc.perform(get("/todos/{id}/edit", id).session(admin)).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("dueDateText")));
+        mvc.perform(post("/todos/{id}/confirm", id).session(admin).param("_csrf", token)
+                .param("title", "Smart date fixture").param("category", "デザイン").param("priority", "2")
+                .param("completed", "false").param("dueDateText", "3日後"))
+                .andExpect(view().name("edit-confirm"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(today.plusDays(3).toString())));
+        mvc.perform(post("/todos/{id}", id).session(admin).param("_csrf", token)
+                .param("title", "Smart date fixture").param("category", "デザイン").param("priority", "2")
+                .param("completed", "false").param("dueDateText", "3日後").param("dueDate", "2000-01-01"))
+                .andExpect(redirectedUrl("/todos"));
+        assertThat(mapper.findById(id, null).getDueDate()).isEqualTo(today.plusDays(3));
+        mvc.perform(post("/todos/{id}", id).session(admin).param("_csrf", token)
+                .param("title", "Smart date fixture").param("dueDateText", "2月30日"))
+                .andExpect(view().name("edit"));
+        assertThat(mapper.findById(id, null).getDueDate()).isEqualTo(today.plusDays(3));
+    }
+
     private org.springframework.mock.web.MockHttpSession login(MockMvc mvc, String username, String password)
             throws Exception {
         var loginPage = mvc.perform(get("/login")).andExpect(status().isOk()).andReturn();

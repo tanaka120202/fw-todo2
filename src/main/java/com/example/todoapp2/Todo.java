@@ -39,6 +39,7 @@ public class Todo {
     private Integer priority;
     @DateTimeFormat(pattern = "yyyy-MM-dd")
     private LocalDate dueDate;
+    private String dueDateText;
     private Boolean completed;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

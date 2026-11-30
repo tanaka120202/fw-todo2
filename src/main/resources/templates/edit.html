@@ -43,10 +43,7 @@
                 </select>
                 <p class="error" th:if="${#fields.hasErrors('priority')}" th:errors="*{priority}"></p>
             </div>
-            <div class="form-row">
-                <label class="form-label" for="dueDate" th:text="#{todo.due}">期限</label>
-                <input class="form-input" type="date" th:field="*{dueDate}">
-            </div>
+            <div th:replace="~{smart-date-fields :: editor}"></div>
             <div class="form-row">
                 <label class="form-label" for="completed" th:text="#{todo.completed}">完了</label>
                 <input type="checkbox" th:field="*{completed}">
@@ -57,6 +54,7 @@
         </form>
     </main>
     <script th:src="@{/js/tag-autocomplete.js}" defer></script>
+    <script th:src="@{/js/smart-date.js}" defer></script>
     <div th:replace="~{shortcuts :: controls}"></div>
 </body>
 </html>

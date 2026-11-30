@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="editor" class="form-row smart-date" th:attr="data-parse-url=@{/api/date/parse},data-pending=#{date.pending},data-preview=#{date.preview},data-failed=#{date.failed}">
+    <label class="form-label" for="dueDate" th:text="#{todo.due}">期限</label>
+    <input class="form-input" type="date" th:field="*{dueDate}">
+    <p class="error" th:if="${#fields.hasErrors('dueDate')}" th:errors="*{dueDate}"></p>
+    <label class="form-label" for="dueDateText" th:text="#{date.natural}">言葉で期限を入力</label>
+    <input class="form-input" type="text" th:field="*{dueDateText}" maxlength="100" autocomplete="off"
+           aria-describedby="date-help date-preview" th:placeholder="#{date.placeholder}">
+    <small id="date-help" th:text="#{date.help}"></small>
+    <p id="date-preview" role="status" aria-live="polite"></p>
+    <p class="error" th:if="${#fields.hasErrors('dueDateText')}" th:errors="*{dueDateText}"></p>
+</div>
+</body>
+</html>
