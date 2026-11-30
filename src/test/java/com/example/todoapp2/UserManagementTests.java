@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Base64;
+import java.util.List;
 import java.util.Objects;
 
 import org.junit.jupiter.api.Test;
@@ -445,6 +446,58 @@ class UserManagementTests {
         mvc.perform(delete(location).header("Authorization", credentials)).andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("SELECT outcome FROM audit_logs WHERE action = 'DELETE' AND entity_id = ?",
                 String.class, id)).isEqualTo("COMMITTED");
+    }
+
+    @Test
+    void parentDetailsControlsSubtasksAndCascadesDeletion() throws Exception {
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
+        var admin = login(mvc, "administrator", "admin-test-password");
+        jdbc.update("INSERT INTO todos (title, category, priority) VALUES ('Subtask parent', 'デザイン', 1)");
+        jdbc.update("INSERT INTO todos (title, category, priority) VALUES ('Other parent', 'デザイン', 1)");
+        long parent = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Subtask parent'", Long.class);
+        long other = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Other parent'", Long.class);
+        String path = "/todos/" + parent;
+        var page = mvc.perform(get(path).session(admin)).andExpect(status().isOk())
+                .andExpect(view().name("todo-detail")).andReturn();
+        String token = csrf(page);
+
+        mvc.perform(post(path + "/subtasks").session(admin).param("_csrf", token).param("title", " "))
+                .andExpect(status().isOk()).andExpect(model().attributeHasFieldErrors("form", "title"));
+        for (String title : List.of("First child", "Second child")) {
+            mvc.perform(post(path + "/subtasks").session(admin).param("_csrf", token).param("title", title))
+                    .andExpect(redirectedUrl(path));
+        }
+        var ids = jdbc.queryForList("SELECT id FROM todos WHERE parent_id = ? ORDER BY id", Long.class, parent);
+        assertThat(ids).hasSize(2);
+        String first = "/subtasks/" + ids.get(0);
+        String second = "/subtasks/" + ids.get(1);
+        mvc.perform(post("/todos/" + other + first + "/toggle").session(admin).param("_csrf", token))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/todo/" + ids.get(0)).session(admin)).andExpect(status().isNotFound());
+        mvc.perform(post(path + first + "/toggle").session(admin).param("_csrf", token)).andExpect(redirectedUrl(path));
+        mvc.perform(get(path).session(admin)).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("50%")));
+        assertThat(jdbc.queryForObject("SELECT completed FROM todos WHERE id = ?", Boolean.class, parent)).isFalse();
+        mvc.perform(post(path + second + "/toggle").session(admin).param("_csrf", token)).andExpect(redirectedUrl(path));
+        assertThat(jdbc.queryForObject("SELECT completed FROM todos WHERE id = ?", Boolean.class, parent)).isTrue();
+        mvc.perform(put("/api/todo/" + parent).session(admin).contentType("application/json").content("""
+                {"title":"Subtask parent","category":"デザイン","priority":1,"completed":false}
+                """)).andExpect(status().isOk()).andExpect(jsonPath("$.data.completed").value(true));
+        mvc.perform(post(path + second + "/toggle").session(admin).param("_csrf", token)).andExpect(redirectedUrl(path));
+        assertThat(jdbc.queryForObject("SELECT completed FROM todos WHERE id = ?", Boolean.class, parent)).isFalse();
+        mvc.perform(post(path + second + "/delete").session(admin).param("_csrf", token)).andExpect(redirectedUrl(path));
+        assertThat(jdbc.queryForObject("SELECT completed FROM todos WHERE id = ?", Boolean.class, parent)).isTrue();
+
+        mvc.perform(post("/admin/users").session(admin).param("_csrf", token)
+                .param("username", "subtask-viewer").param("password", "subtask-test-password"))
+                .andExpect(redirectedUrl("/admin/users"));
+        var member = login(mvc, "subtask-viewer", "subtask-test-password");
+        mvc.perform(get(path).session(member)).andExpect(status().isNotFound());
+
+        mvc.perform(delete("/api/todo/" + parent).session(admin)).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM todos WHERE parent_id = ?", Integer.class, parent)).isZero();
+        mvc.perform(delete("/api/todo/" + other).session(admin)).andExpect(status().isNoContent());
     }
 
     private void assertMcpTodoScope(MockMvc mvc, String credentials) throws Exception {

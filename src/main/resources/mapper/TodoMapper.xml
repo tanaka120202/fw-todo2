@@ -14,6 +14,7 @@
                due_date, completed, created_at, updated_at
         FROM todos
         <where>
+            parent_id IS NULL
             <include refid="ownerCondition"/>
             <if test="keyword != null and keyword != ''">
                 AND title LIKE CONCAT('%',
@@ -52,6 +53,7 @@
                due_date, completed, created_at, updated_at
         FROM todos
         WHERE id = #{id}
+        AND parent_id IS NULL
         <include refid="ownerCondition"/>
     </select>
 
@@ -64,12 +66,14 @@
             due_date = #{todo.dueDate},
             completed = #{todo.completed}
         WHERE id = #{todo.id}
+        AND parent_id IS NULL
         <include refid="ownerCondition"/>
     </update>
 
     <delete id="deleteById">
         DELETE FROM todos
         WHERE id = #{id}
+        AND parent_id IS NULL
         <include refid="ownerCondition"/>
     </delete>
 
@@ -79,6 +83,7 @@
         <foreach collection="ids" item="id" open="(" separator="," close=")">
             #{id}
         </foreach>
+        AND parent_id IS NULL
         <include refid="ownerCondition"/>
         ORDER BY id
         FOR UPDATE
@@ -90,6 +95,7 @@
         <foreach collection="ids" item="id" open="(" separator="," close=")">
             #{id}
         </foreach>
+        AND parent_id IS NULL
         <include refid="ownerCondition"/>
         ORDER BY id
         FOR UPDATE
@@ -101,6 +107,28 @@
         <foreach collection="ids" item="id" open="(" separator="," close=")">
             #{id}
         </foreach>
+        AND parent_id IS NULL
         <include refid="ownerCondition"/>
     </delete>
+    <select id="findSubtasks" resultType="com.example.todoapp2.Todo">
+        SELECT id, title, completed, parent_id FROM todos WHERE parent_id = #{parentId} ORDER BY id
+    </select>
+
+    <insert id="insertSubtask">
+        INSERT INTO todos (parent_id, user_id, title, category, priority, completed)
+        SELECT id, user_id, #{title}, category, priority, FALSE
+        FROM todos WHERE id = #{parentId} AND parent_id IS NULL
+    </insert>
+
+    <update id="toggleSubtask">
+        UPDATE todos SET completed = NOT completed WHERE id = #{childId} AND parent_id = #{parentId}
+    </update>
+
+    <delete id="deleteSubtask">
+        DELETE FROM todos WHERE id = #{childId} AND parent_id = #{parentId}
+    </delete>
+
+    <update id="setParentCompleted">
+        UPDATE todos SET completed = #{completed} WHERE id = #{parentId} AND parent_id IS NULL
+    </update>
 </mapper>

@@ -58,7 +58,7 @@
             <tbody>
                 <tr th:each="todo : ${todos}">
                     <td><input type="checkbox" name="ids" th:value="${todo.id}" class="todo-checkbox" th:aria-label="#{todo.select.one}"></td>
-                    <td th:text="${todo.title}">やること</td>
+                    <td><a class="link" th:href="@{/todos/{id}(id=${todo.id})}" th:text="${todo.title}">やること</a></td>
                     <td th:text="${#messages.msgOrNull('category.' + todo.category) ?: (#messages.msgOrNull('category.' + todo.category) ?: todo.category)}">ジャンル</td>
                     <td th:text="${todo.priority == 1 ? #messages.msg('priority.high') : (todo.priority == 2 ? #messages.msg('priority.medium') : #messages.msg('priority.low'))}">中</td>
                     <td th:text="${todo.dueDate != null ? #temporals.format(todo.dueDate, 'yyyy-MM-dd') : #messages.msg('value.none')}">（入力なし）</td>

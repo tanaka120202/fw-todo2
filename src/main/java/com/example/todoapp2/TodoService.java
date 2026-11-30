@@ -154,6 +154,12 @@ public class TodoService {
     public int update(Todo todo) {
         Long ownerId = ownerId(currentAccount());
         String operationId = audit.recordAttempt("UPDATE", todo.getId());
+        if (!todoMapper.lockIds(List.of(todo.getId()), ownerId).isEmpty()) {
+            List<Todo> children = todoMapper.findSubtasks(todo.getId());
+            if (!children.isEmpty()) {
+                todo.setCompleted(children.stream().allMatch(child -> Boolean.TRUE.equals(child.getCompleted())));
+            }
+        }
         int result = todoMapper.update(todo, ownerId);
         if (result > 0) {
             changes.insertHistory(operationId, todo.getId(), "UPDATE");

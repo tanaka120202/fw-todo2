@@ -24,6 +24,7 @@ import lombok.Data;
 @Data
 public class Todo {
     private Long id;
+    private Long parentId;
     @NotBlank(message = "{validation.title.required}")
     @Size(max = 255, message = "{validation.title.size}")
     private String title;
