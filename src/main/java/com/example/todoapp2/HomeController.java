@@ -248,14 +248,30 @@ public class HomeController {
     }
 
     /**
-     * 選択されたIDから操作できるToDoだけを一括削除します。
+     * 選択されたIDから操作できるToDoの完了状態を一括設定します。
      *
      * @param ids 選択されたToDoのID一覧。未選択の場合は {@code null} または空の一覧
+     * @param completed 設定する完了状態
      * @param redirectAttributes 遷移先に通知メッセージを渡す属性
      * @return ToDo一覧へのリダイレクト指定
      * @throws org.springframework.security.access.AccessDeniedException ログイン中のアカウントを取得できない場合
      * @throws org.springframework.dao.DataAccessException ToDoや監査履歴のデータベース操作に失敗した場合
      */
+    @PostMapping("/todos/status")
+    public String updateSelectedStatuses(@RequestParam(name = "ids", required = false) List<Long> ids,
+                                         @RequestParam("completed") boolean completed,
+                                         RedirectAttributes redirectAttributes) {
+        if (ids == null || ids.isEmpty()) {
+            redirectAttributes.addFlashAttribute("message", "todo.bulk.select.required");
+        } else {
+            int count = todoService.updateStatuses(ids, completed);
+            redirectAttributes.addFlashAttribute("message", completed ? "todo.bulk.completed" : "todo.bulk.reopened");
+            redirectAttributes.addFlashAttribute("messageCount", count);
+        }
+        return "redirect:/todos";
+    }
+
+    /** 選択されたIDから操作できるToDoだけを一括削除します。 */
     @PostMapping("/todos/delete")
     public String deleteSelected(@RequestParam(name = "ids", required = false) List<Long> ids,
                                  RedirectAttributes redirectAttributes) {

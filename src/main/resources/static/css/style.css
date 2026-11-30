@@ -192,3 +192,16 @@ body {
 .todo-drag-handle:active {
     cursor: grabbing;
 }
+
+.bulk-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin: 16px 0;
+}
+
+.btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+}

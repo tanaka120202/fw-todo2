@@ -113,6 +113,24 @@
         AND parent_id IS NULL
         <include refid="ownerCondition"/>
     </delete>
+    <update id="updateStatusByIds">
+        UPDATE todos SET completed = #{completed}
+        WHERE parent_id IS NULL
+        <include refid="ownerCondition"/>
+        AND id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <update id="updateSubtaskStatuses">
+        UPDATE todos SET completed = #{completed}
+        WHERE parent_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
     <select id="findSubtasks" resultType="com.example.todoapp2.Todo">
         SELECT id, title, completed, parent_id FROM todos WHERE parent_id = #{parentId} ORDER BY id
     </select>

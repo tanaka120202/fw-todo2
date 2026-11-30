@@ -7,5 +7,5 @@ import java.lang.annotation.*;
 public @interface Auditable {
     Action value();
 
-    enum Action { CREATE, UPDATE, DELETE, BULK_DELETE }
+    enum Action { CREATE, UPDATE, DELETE, BULK_DELETE, BULK_STATUS }
 }

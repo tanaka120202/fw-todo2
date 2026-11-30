@@ -230,6 +230,26 @@ public class TodoService {
         return account.isAdmin() ? null : account.getId();
     }
 
+    /** 選択した操作可能な親タスクとサブタスクの状態をまとめて設定します。 */
+    @Auditable(Auditable.Action.BULK_STATUS)
+    public int updateStatuses(List<Long> ids, boolean completed) {
+        Long ownerId = ownerId(currentAccount());
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        String operationId = audit.recordAttempt("BULK_STATUS", null);
+        List<Long> allowed = todoMapper.lockIds(ids, ownerId);
+        if (allowed.isEmpty()) {
+            return 0;
+        }
+        todoMapper.updateStatusByIds(allowed, completed, ownerId);
+        todoMapper.updateSubtaskStatuses(allowed, completed);
+        for (Long id : allowed) {
+            changes.insertHistory(operationId, id, "BULK_STATUS");
+        }
+        return allowed.size();
+    }
+
     /**
      * Spring Securityの現在の認証情報からアカウントを取得します。
      *

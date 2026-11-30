@@ -683,6 +683,55 @@ class UserManagementTests {
         }
     }
 
+    @Test
+    @Transactional
+    void bulkStatusUpdatesOnlyAccessibleParentsAndTheirSubtasks() throws Exception {
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
+        jdbc.update("INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'USER')",
+                "bulk-status-member", encoder.encode("bulk-status-password"));
+        long owner = users.findByUsername("bulk-status-member").getId();
+        long adminId = users.findByUsername("administrator").getId();
+        jdbc.update("INSERT INTO todos (title, user_id) VALUES ('Bulk first', ?), ('Bulk second', ?), ('Bulk other', ?)",
+                owner, owner, adminId);
+        long first = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Bulk first'", Long.class);
+        long second = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Bulk second'", Long.class);
+        long other = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Bulk other'", Long.class);
+        jdbc.update("INSERT INTO todos (title, user_id, parent_id) VALUES ('Bulk child', ?, ?)", owner, first);
+        var member = login(mvc, "bulk-status-member", "bulk-status-password");
+        var page = mvc.perform(get("/todos").session(member)).andExpect(status().isOk()).andReturn();
+        String token = csrf(page);
+        assertThat(page.getResponse().getContentAsString()).contains("selection-count", "data-bulk-status", "/todos/status");
+        mvc.perform(post("/todos/status").session(member).param("completed", "true").param("ids", "" + first))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/todos/status").session(member).param("_csrf", token).param("completed", "true"))
+                .andExpect(redirectedUrl("/todos")).andExpect(flash().attribute("message", "todo.bulk.select.required"));
+        mvc.perform(get("/todos").session(member)).andExpect(status().isOk());
+        var changed = mvc.perform(post("/todos/status").session(member).param("_csrf", token).param("completed", "true")
+                .param("ids", "" + first, "" + second, "" + other, "" + first, "" + Long.MAX_VALUE))
+                .andExpect(redirectedUrl("/todos")).andExpect(flash().attribute("messageCount", 2)).andReturn();
+        var mapper = context.getBean(TodoMapper.class);
+        assertThat(mapper.findById(first, owner).getCompleted()).isTrue();
+        assertThat(mapper.findById(second, owner).getCompleted()).isTrue();
+        assertThat(mapper.findById(other, null).getCompleted()).isFalse();
+        assertThat(mapper.findSubtasks(first).getFirst().getCompleted()).isTrue();
+        mvc.perform(get("/todos").session(member).flashAttrs(changed.getFlashMap()))
+                .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("2件のタスクを完了に設定しました。")));
+        mvc.perform(post("/todos/status").session(member).param("_csrf", token).param("completed", "false")
+                .param("ids", "" + first, "" + second)).andExpect(flash().attribute("messageCount", 2));
+        assertThat(mapper.findById(first, owner).getCompleted()).isFalse();
+        assertThat(mapper.findSubtasks(first).getFirst().getCompleted()).isFalse();
+        mvc.perform(post("/todos/status").session(member).param("_csrf", token).param("completed", "true")
+                .param("ids", "" + other)).andExpect(flash().attribute("messageCount", 0));
+        var admin = login(mvc, "administrator", "admin-test-password");
+        var adminPage = mvc.perform(get("/todos").session(admin)).andReturn();
+        mvc.perform(post("/todos/status").session(admin).param("_csrf", csrf(adminPage)).param("completed", "true")
+                .param("ids", "" + first, "" + other)).andExpect(flash().attribute("messageCount", 2));
+        assertThat(mapper.findById(other, null).getCompleted()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM todo_history WHERE todo_id = ? AND operation = 'BULK_STATUS'",
+                Integer.class, first)).isEqualTo(3);
+    }
+
     private org.springframework.mock.web.MockHttpSession login(MockMvc mvc, String username, String password)
             throws Exception {
         var loginPage = mvc.perform(get("/login")).andExpect(status().isOk()).andReturn();

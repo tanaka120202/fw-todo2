@@ -9,7 +9,8 @@
 <body>
     <main class="container">
         <nav th:replace="~{language :: menu}"></nav>
-        <p class="flash" th:if="${message != null}" th:text="#{${message}}">登録しました</p>
+        <p class="flash" role="status" th:if="${message != null}"
+           th:text="${messageCount != null} ? ${#messages.msg(message, messageCount)} : #{${message}}">登録しました</p>
         <h1 class="page-title" th:text="#{todo.list}">一覧</h1>
         <a class="link" th:if="${admin}" th:href="@{/admin/users}" th:text="#{user.management}">ユーザー管理</a>
         <a class="link" th:if="${admin}" th:href="@{/admin/audit-logs}" th:text="#{audit.title}">監査ログ</a>
@@ -48,8 +49,13 @@
         <p id="reorder-status" th:if="${canReorder}" role="status"></p>
         <form th:each="todo : ${todos}" th:id="'duplicate-' + ${todo.id}"
               th:action="@{/todo/{id}/duplicate(id=${todo.id})}" method="post"></form>
-        <form action="/todos/delete" th:action="@{/todos/delete}" method="post" onsubmit="return confirmSelectedDeletion();">
-        <button class="btn" type="submit" th:text="#{todo.bulk.delete}">選択した項目を削除</button>
+        <form id="bulk-form" action="/todos/delete" th:action="@{/todos/delete}" method="post">
+        <div class="bulk-actions" role="group" th:aria-label="#{todo.bulk.actions}">
+            <span id="selection-count" role="status" th:attr="data-template=#{todo.selected.count}" th:text="#{todo.selected.count(0)}">0件選択中</span>
+            <button class="btn" type="submit" name="completed" value="true" th:formaction="@{/todos/status}" data-bulk-status th:text="#{todo.bulk.complete}">完了にする</button>
+            <button class="btn" type="submit" name="completed" value="false" th:formaction="@{/todos/status}" data-bulk-status th:text="#{todo.bulk.reopen}">未完了に戻す</button>
+            <button class="btn" type="submit" id="bulk-delete" th:text="#{todo.bulk.delete}">選択した項目を削除</button>
+        </div>
         <table class="todo-table" th:unless="${#lists.isEmpty(todos)}">
             <thead>
                 <tr>
@@ -92,21 +98,41 @@
         <script th:inline="javascript">
             const selectAll = document.getElementById('select-all');
             const todoCheckboxes = document.querySelectorAll('.todo-checkbox');
+            const bulkForm = document.getElementById('bulk-form');
+            const countLabel = document.getElementById('selection-count');
+            const bulkButtons = bulkForm.querySelectorAll('[data-bulk-status], #bulk-delete');
+
+            function updateSelection() {
+                const count = Array.from(todoCheckboxes).filter((item) => item.checked).length;
+                countLabel.textContent = countLabel.dataset.template.replace('{0}', String(count));
+                bulkButtons.forEach((button) => { button.disabled = count === 0; });
+                if (selectAll) {
+                    selectAll.checked = count > 0 && count === todoCheckboxes.length;
+                    selectAll.indeterminate = count > 0 && count < todoCheckboxes.length;
+                }
+            }
 
             if (selectAll) {
                 selectAll.addEventListener('change', () => {
                     todoCheckboxes.forEach((checkbox) => {
                         checkbox.checked = selectAll.checked;
                     });
+                    updateSelection();
                 });
             }
 
             todoCheckboxes.forEach((checkbox) => {
-                checkbox.addEventListener('change', () => {
-                    if (selectAll) {
-                        selectAll.checked = Array.from(todoCheckboxes).every((item) => item.checked);
-                    }
-                });
+                checkbox.addEventListener('change', updateSelection);
+            });
+            updateSelection();
+            window.addEventListener('pageshow', updateSelection);
+            bulkForm.addEventListener('submit', (event) => {
+                if (event.submitter?.id === 'bulk-delete' && !confirmSelectedDeletion()) {
+                    event.preventDefault();
+                }
+            });
+            document.querySelectorAll('.flash').forEach((message) => {
+                setTimeout(() => message.remove(), 5000);
             });
 
             function confirmSelectedDeletion() {

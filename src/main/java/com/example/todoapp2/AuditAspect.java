@@ -80,12 +80,14 @@ public class AuditAspect {
             audit.setNewValue(snapshot(todos.findById(audit.getEntityId(), owner)));
         } else if (changed && auditable.value() == Auditable.Action.BULK_DELETE) {
             audit.setNewValue("[]");
+        } else if (changed && auditable.value() == Auditable.Action.BULK_STATUS) {
+            audit.setNewValue(before(auditable.value(), null, argument, owner));
         }
         return result;
     }
 
     private String before(Auditable.Action action, Long id, Object argument, Long owner) {
-        if (action == Auditable.Action.BULK_DELETE) {
+        if (action == Auditable.Action.BULK_DELETE || action == Auditable.Action.BULK_STATUS) {
             List<Long> ids = ((List<?>) argument).stream().map(Long.class::cast).toList();
             List<Snapshot> rows = ids.isEmpty() ? List.of() : todos.findForAudit(ids, owner).stream()
                     .map(Snapshot::from).toList();
