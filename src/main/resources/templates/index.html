@@ -12,5 +12,6 @@
         <h1 class="page-title" th:text="#{app.title}">ページの見出し</h1>
         <p th:text="#{app.intro}">やることを整理して、毎日の作業を管理しましょう。</p>
     </main>
+    <div th:replace="~{shortcuts :: controls}"></div>
 </body>
 </html>

@@ -52,10 +52,11 @@
                 <input type="checkbox" th:field="*{completed}">
             </div>
             <div th:replace="~{tag-fields :: editor}"></div>
-            <button class="btn" type="submit" th:text="#{action.confirm}">確認する</button>
+            <button class="btn" type="submit" data-shortcut-save th:text="#{action.confirm}">確認する</button>
             <a class="btn sub" href="/todos" th:href="@{/todos}" th:text="#{action.back}">一覧へ</a>
         </form>
     </main>
     <script th:src="@{/js/tag-autocomplete.js}" defer></script>
+    <div th:replace="~{shortcuts :: controls}"></div>
 </body>
 </html>

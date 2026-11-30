@@ -836,6 +836,32 @@ class UserManagementTests {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM todos WHERE title = 'Quick fixture'", Integer.class)).isEqualTo(1);
     }
 
+    @Test
+    void shortcutCatalogAndTaskFormsShareTheKeyboardControls() throws Exception {
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
+        mvc.perform(get("/api/shortcuts")).andExpect(status().isUnauthorized());
+        var admin = login(mvc, "administrator", "admin-test-password");
+        var page = mvc.perform(get("/todos").session(admin)).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("keyboard-shortcuts.js")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-key=\"Ctrl+N\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("<dialog id=\"shortcut-help\""))).andReturn();
+        mvc.perform(get("/api/shortcuts").session(admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(8))
+                .andExpect(jsonPath("$[0].key").value("Ctrl+N"))
+                .andExpect(jsonPath("$[0].action").value("new"))
+                .andExpect(jsonPath("$[0].description").value("新規タスク作成"))
+                .andExpect(jsonPath("$[7].key").value("Escape"));
+        mvc.perform(get("/todos/new").session(admin)).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-shortcut-save")));
+        mvc.perform(post("/todos/confirm").session(admin).param("_csrf", csrf(page))
+                .param("title", "Shortcut draft").param("category", "デザイン").param("priority", "2"))
+                .andExpect(view().name("create-confirm"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-shortcut-save")));
+        mvc.perform(get("/api/shortcuts").session(admin).param("lang", "en"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].description").value("Create a new task"));
+    }
+
     private org.springframework.mock.web.MockHttpSession login(MockMvc mvc, String username, String password)
             throws Exception {
         var loginPage = mvc.perform(get("/login")).andExpect(status().isOk()).andReturn();

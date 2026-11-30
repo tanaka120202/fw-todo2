@@ -24,10 +24,11 @@
             <input type="hidden" th:field="*{completed}">
             <div th:replace="~{tag-fields :: confirmation}"></div>
             <div class="confirm-actions">
-                <button class="btn" type="submit" th:text="#{action.save}">保存する</button>
+                <button class="btn" type="submit" data-shortcut-save th:text="#{action.save}">保存する</button>
                 <button class="btn sub" type="submit" th:formaction="@{/todos/{id}/edit(id=${todo.id})}" th:text="#{action.revise}">書き直す</button>
             </div>
         </form>
     </main>
+    <div th:replace="~{shortcuts :: controls}"></div>
 </body>
 </html>

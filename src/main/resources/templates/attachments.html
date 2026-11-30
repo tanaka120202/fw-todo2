@@ -28,5 +28,6 @@
     </ul>
     <a class="link" th:href="@{/todos/{id}/edit(id=${todoId})}" th:text="#{todo.edit.link}">ToDo編集へ戻る</a>
 </main>
+    <div th:replace="~{shortcuts :: controls}"></div>
 </body>
 </html>

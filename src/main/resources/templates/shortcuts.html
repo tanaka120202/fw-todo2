@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="controls" id="keyboard-shortcuts"
+     th:attr="data-api-url=@{/api/shortcuts},data-new-url=@{/todos/new},data-search-url=@{/todos(focus='search')},data-failed=#{shortcut.failed}">
+    <button class="btn sub shortcut-help-button" type="button" id="shortcut-help-open"
+            aria-haspopup="dialog" aria-controls="shortcut-help" th:text="#{shortcut.title}">キーボード操作</button>
+    <dialog id="shortcut-help" aria-labelledby="shortcut-help-title" aria-describedby="shortcut-help-note">
+        <h2 id="shortcut-help-title" th:text="#{shortcut.title}">キーボード操作</h2>
+        <p id="shortcut-help-note" th:text="#{shortcut.note}"></p>
+        <table class="todo-table">
+            <thead><tr><th th:text="#{shortcut.key}">キー</th><th th:text="#{action.actions}">操作</th></tr></thead>
+            <tbody id="shortcut-definitions">
+                <tr th:each="item : ${@keyboardShortcuts.list(#locale)}"
+                    th:attr="data-key=${item.key},data-action=${item.action}">
+                    <td><kbd th:text="${item.key}"></kbd></td><td th:text="${item.description}"></td>
+                </tr>
+            </tbody>
+        </table>
+        <p id="shortcut-load-status" role="status"></p>
+        <button class="btn" id="shortcut-help-close" type="button" autofocus th:text="#{shortcut.close}">閉じる</button>
+    </dialog>
+    <script th:src="@{/js/keyboard-shortcuts.js}" defer></script>
+</div>
+</body>
+</html>
