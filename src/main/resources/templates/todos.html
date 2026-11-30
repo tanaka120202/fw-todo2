@@ -37,6 +37,7 @@
             <a class="link" th:href="@{/todos(keyword=${keyword},category=${category},order='desc')}" th:text="#{sort.desc}">期限が遠い順</a>
         </form>
         <a class="btn" href="/todos/new" th:href="@{/todos/new}" th:text="#{todo.new}">新規登録</a>
+        <a class="link" th:href="@{/todo-templates}" th:text="#{template.list}">ToDoテンプレート</a>
         <a class="link" href="/calendar" th:href="@{/calendar}" th:text="#{calendar.link}">カレンダーで見る</a>
         <a class="link" th:href="@{/todos/report.csv(keyword=${keyword},category=${category},order=${order})}"
            th:text="#{todo.report}">CSVをダウンロード</a>

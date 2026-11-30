@@ -500,6 +500,62 @@ class UserManagementTests {
         mvc.perform(delete("/api/todo/" + other).session(admin)).andExpect(status().isNoContent());
     }
 
+    @Test
+    void createsAppliesAndDeletesOnlyOwnedTemplatesAndRollsBackFailedBatches() throws Exception {
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
+        var admin = login(mvc, "administrator", "admin-test-password");
+        String path = "/todo-templates";
+        var page = mvc.perform(get(path + "/new").session(admin)).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("name=\"titles[0]\""))).andReturn();
+        String token = csrf(page);
+        mvc.perform(post(path).session(admin).param("_csrf", token).param("name", "Invalid template")
+                .param("titles[0]", " ")).andExpect(status().isOk())
+                .andExpect(model().attributeHasFieldErrors("form", "titles[0]"));
+        mvc.perform(post(path).session(admin).param("_csrf", token).param("name", "Batch checklist")
+                .param("description", "Two items")
+                .param("titles[0]", "Template first").param("titles[1]", "Template second, with comma"))
+                .andExpect(redirectedUrl(path));
+        long id = jdbc.queryForObject("SELECT id FROM todo_templates WHERE name = 'Batch checklist'", Long.class);
+        String entry = path + "/" + id;
+        mvc.perform(get(path).session(admin)).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Template second, with comma")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(entry + "/apply")));
+        mvc.perform(post("/admin/users").session(admin).param("_csrf", token)
+                .param("username", "template-other").param("password", "template-test-password"))
+                .andExpect(redirectedUrl("/admin/users"));
+        var member = login(mvc, "template-other", "template-test-password");
+        var memberList = mvc.perform(get(path).session(member)).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Batch checklist"))))
+                .andReturn();
+        mvc.perform(post(entry + "/apply").session(member).param("_csrf", csrf(memberList)).param("category", "デザイン"))
+                .andExpect(status().isNotFound());
+        mvc.perform(post(entry + "/delete").session(member).param("_csrf", csrf(memberList)))
+                .andExpect(status().isNotFound());
+
+        jdbc.execute("ALTER TABLE todos ADD CONSTRAINT reject_template_second CHECK (title <> 'Template second, with comma') NOCHECK");
+        try {
+            mvc.perform(post(entry + "/apply").session(admin).param("_csrf", token).param("category", "デザイン"))
+                    .andExpect(status().isInternalServerError());
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM todos WHERE title = 'Template first'", Integer.class))
+                    .isZero();
+        } finally {
+            jdbc.execute("ALTER TABLE todos DROP CONSTRAINT reject_template_second");
+        }
+        mvc.perform(post(entry + "/apply").session(admin).param("_csrf", token).param("category", "デザイン"))
+                .andExpect(redirectedUrl("/todos"));
+        assertThat(jdbc.queryForList("""
+                SELECT title FROM todos
+                WHERE title IN ('Template first', 'Template second, with comma') AND category = 'デザイン' AND priority = 2
+                ORDER BY id
+                """, String.class)).containsExactly("Template first", "Template second, with comma");
+        mvc.perform(post(entry + "/delete").session(admin).param("_csrf", token)).andExpect(redirectedUrl(path));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM todo_template_items WHERE template_id = ?", Integer.class, id))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM todos WHERE title LIKE 'Template %'", Integer.class))
+                .isEqualTo(2);
+    }
+
     private void assertMcpTodoScope(MockMvc mvc, String credentials) throws Exception {
         var initialize = mvc.perform(mcpRequest(credentials).content("""
                 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{

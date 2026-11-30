@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ja" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{template.create}"></title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+<main class="container">
+    <h1 class="page-title" th:text="#{template.create}">テンプレートを作成</h1>
+    <form method="post" th:action="@{/todo-templates}" th:object="${form}">
+        <label class="form-label" for="name" th:text="#{template.name}">名前</label>
+        <input class="form-input" type="text" th:field="*{name}" required maxlength="100">
+        <p class="error" th:if="${#fields.hasErrors('name')}" th:errors="*{name}"></p>
+        <label class="form-label" for="description" th:text="#{template.description}">説明</label>
+        <textarea class="form-input" th:field="*{description}" maxlength="500"></textarea>
+        <p class="error" th:if="${#fields.hasErrors('description')}" th:errors="*{description}"></p>
+        <fieldset>
+            <legend th:text="#{template.items}">タスクタイトル</legend>
+            <p class="error" th:if="${#fields.hasErrors('titles')}" th:errors="*{titles}"></p>
+            <ol id="template-items">
+                <li th:each="title, row : *{titles}">
+                    <input class="form-input" type="text" th:field="*{titles[__${row.index}__]}"
+                           th:aria-label="#{todo.title}" required maxlength="255">
+                    <p class="error" th:errors="*{titles[__${row.index}__]}"></p>
+                </li>
+            </ol>
+            <template id="template-item">
+                <li><input class="form-input" type="text" th:aria-label="#{todo.title}" required maxlength="255"></li>
+            </template>
+            <button id="add-template-item" class="btn sub" type="button" th:text="#{template.item.add}">項目を追加</button>
+        </fieldset>
+        <button class="btn" type="submit" th:text="#{action.save}">保存する</button>
+    </form>
+    <a class="link" th:href="@{/todo-templates}" th:text="#{template.list}">ToDoテンプレート</a>
+    <script>
+        const items = document.getElementById('template-items');
+        const add = document.getElementById('add-template-item');
+        const template = document.getElementById('template-item');
+        const limit = 30;
+
+        add.disabled = items.children.length >= limit;
+        add.addEventListener('click', () => {
+            const row = template.content.cloneNode(true);
+            const input = row.querySelector('input');
+            input.name = `titles[${items.children.length}]`;
+            items.append(row);
+            input.focus();
+            add.disabled = items.children.length >= limit;
+        });
+    </script>
+</main>
+</body>
+</html>

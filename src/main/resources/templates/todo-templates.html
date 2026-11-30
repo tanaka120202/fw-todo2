@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ja" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{template.list}"></title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+<main class="container">
+    <a class="link" th:href="@{/todos}" th:text="#{todo.list.link}">ToDo一覧へ</a>
+    <h1 class="page-title" th:text="#{template.list}">ToDoテンプレート</h1>
+    <p class="flash" th:if="${message != null}" th:text="#{${message}}" role="status"></p>
+    <a class="btn" th:href="@{/todo-templates/new}" th:text="#{template.create}">テンプレートを作成</a>
+    <p th:if="${templates.isEmpty()}" th:text="#{template.empty}">テンプレートはありません。</p>
+    <section th:each="template : ${templates}">
+        <h2 th:text="${template.name}"></h2>
+        <p th:unless="${template.description.isEmpty()}" th:text="${template.description}"></p>
+        <ol><li th:each="title : ${template.titles}" th:text="${title}"></li></ol>
+        <form th:action="@{/todo-templates/{id}/apply(id=${template.id})}" method="post">
+            <label>
+                <span th:text="#{todo.category}">ジャンル</span>
+                <select class="form-input" name="category" required>
+                    <option value=""></option>
+                    <option th:each="category : ${categories}" th:value="${category}"
+                            th:text="#{${'category.' + category}}"></option>
+                </select>
+            </label>
+            <button class="btn" type="submit" th:text="#{template.apply}">このテンプレートで一括作成</button>
+        </form>
+        <form th:action="@{/todo-templates/{id}/delete(id=${template.id})}" method="post"
+              th:attr="data-confirm=#{template.confirmDelete}" onsubmit="return confirm(this.dataset.confirm);">
+            <button class="btn sub" type="submit" th:text="#{template.delete}">テンプレートを削除</button>
+        </form>
+    </section>
+</main>
+</body>
+</html>
