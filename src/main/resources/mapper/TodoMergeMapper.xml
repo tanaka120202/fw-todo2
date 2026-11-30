@@ -11,8 +11,9 @@
     </update>
     <insert id="copyTags">
         INSERT INTO todo_tags (todo_id, tag_id)
-        SELECT #{targetId}, tag_id FROM todo_tags WHERE todo_id = #{sourceId}
-        ON DUPLICATE KEY UPDATE tag_id = tag_id
+        SELECT #{targetId}, source.tag_id FROM todo_tags source
+        LEFT JOIN todo_tags existing ON existing.todo_id = #{targetId} AND existing.tag_id = source.tag_id
+        WHERE source.todo_id = #{sourceId} AND existing.tag_id IS NULL
     </insert>
     <update id="moveAttachments">
         UPDATE todo_attachments SET todo_id = #{targetId} WHERE todo_id = #{sourceId}

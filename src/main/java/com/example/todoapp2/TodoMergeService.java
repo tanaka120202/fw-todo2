@@ -77,8 +77,7 @@ public class TodoMergeService {
         result.setTitle(target.getTitle());
         result.setCategory(target.getCategory());
         result.setDetail(joinDetail(target.getDetail(), source.getDetail()));
-        result.setPriority(target.getPriority() == null ? source.getPriority()
-                : source.getPriority() == null ? target.getPriority() : Math.min(target.getPriority(), source.getPriority()));
+        result.setPriority(higherPriority(target.getPriority(), source.getPriority()));
         result.setDueDate(earlier(target.getDueDate(), source.getDueDate()));
         result.setTagNames(Stream.concat(target.getTagNames().stream(), source.getTagNames().stream()).distinct().sorted().toList());
         List<Todo> children = Stream.concat(todos.findSubtasks(targetId).stream(), todos.findSubtasks(sourceId).stream()).toList();
@@ -114,6 +113,12 @@ public class TodoMergeService {
         if (target == null || target.isBlank()) return source;
         if (source == null || source.isBlank()) return target;
         return target + "\n\n" + source;
+    }
+
+    private Integer higherPriority(Integer target, Integer source) {
+        if (target == null) return source;
+        if (source == null) return target;
+        return Math.min(target, source);
     }
 
     private LocalDate earlier(LocalDate target, LocalDate source) {
