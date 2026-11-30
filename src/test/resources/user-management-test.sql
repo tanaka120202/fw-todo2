@@ -102,3 +102,14 @@ CREATE TABLE task_dependencies (
     FOREIGN KEY (prerequisite_id) REFERENCES todos(id) ON DELETE CASCADE,
     CHECK (task_id <> prerequisite_id)
 );
+
+CREATE TABLE merge_history (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    target_id BIGINT NOT NULL,
+    source_id BIGINT NOT NULL UNIQUE,
+    merged_by BIGINT NOT NULL,
+    target_before CLOB NOT NULL,
+    source_before CLOB NOT NULL,
+    merged_after CLOB NOT NULL,
+    merged_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

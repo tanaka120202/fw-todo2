@@ -18,7 +18,7 @@
             </div>
             <div class="form-row">
                 <label class="form-label" for="detail" th:text="#{todo.detail}">メモ</label>
-                <input class="form-input" type="text" th:field="*{detail}">
+                <textarea class="form-input" rows="4" th:field="*{detail}"></textarea>
                 <p class="error" th:if="${#fields.hasErrors('detail')}" th:errors="*{detail}"></p>
             </div>
             <div class="form-row">

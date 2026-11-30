@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ja" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{merge.confirm}">統合内容の確認</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+<main class="container" th:with="result=${preview.result}">
+    <h1 class="page-title" th:text="#{merge.confirm}">統合内容の確認</h1>
+    <p><strong th:text="#{merge.target}"></strong> <span th:text="${preview.target.title + ' (#' + preview.target.id + ')'}"></span></p>
+    <p><strong th:text="#{merge.source}"></strong> <span th:text="${preview.source.title + ' (#' + preview.source.id + ')'}"></span></p>
+    <p th:text="#{merge.rules}"></p>
+    <dl>
+        <dt th:text="#{todo.detail}">メモ</dt>
+        <dd class="todo-description" th:text="${#strings.isEmpty(result.detail) ? #messages.msg('value.none') : result.detail}"></dd>
+        <dt th:text="#{todo.priority}">優先度</dt>
+        <dd th:text="${result.priority == null ? #messages.msg('value.none') : (result.priority == 1 ? #messages.msg('priority.high') : (result.priority == 2 ? #messages.msg('priority.medium') : #messages.msg('priority.low')))}"></dd>
+        <dt th:text="#{todo.due}">期限</dt>
+        <dd th:text="${result.dueDate == null ? #messages.msg('value.none') : result.dueDate}"></dd>
+        <dt th:text="#{todo.status}">状態</dt>
+        <dd th:text="${result.completed} ? #{todo.completed} : #{todo.incomplete}"></dd>
+        <dt th:text="#{tag.title}">タグ</dt>
+        <dd><span class="tag-chip" th:each="name : ${result.tagNames}" th:text="${name}"></span></dd>
+    </dl>
+    <p th:text="#{merge.counts(${preview.subtaskCount},${result.tagNames.size()},${preview.attachmentCount},${preview.dependencyCount})}"></p>
+    <p th:text="#{merge.notice}"></p>
+    <form th:action="@{/todos/merge}" method="post" th:object="${selection}">
+        <input type="hidden" th:field="*{targetId}">
+        <input type="hidden" th:field="*{sourceId}">
+        <button class="btn" type="submit" th:text="#{merge.execute}">統合して元タスクを削除</button>
+        <a class="btn sub" th:href="@{/todos/merge(targetId=${selection.targetId},sourceId=${selection.sourceId})}" th:text="#{action.revise}">書き直す</a>
+    </form>
+</main>
+<div th:replace="~{shortcuts :: controls}"></div>
+</body>
+</html>

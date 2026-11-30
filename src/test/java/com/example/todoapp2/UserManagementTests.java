@@ -1030,6 +1030,153 @@ class UserManagementTests {
         }
     }
 
+    @Test
+    @Transactional
+    void mergesTasksAndAllRelatedDataThroughTheConfirmationScreen() throws Exception {
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
+        var admin = login(mvc, "administrator", "admin-test-password");
+        long adminId = users.findByUsername("administrator").getId();
+        jdbc.update("INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'USER')",
+                "merge-member", encoder.encode("merge-test-password"));
+        long ownerId = users.findByUsername("merge-member").getId();
+        jdbc.update("INSERT INTO todos (title, detail, category, priority, due_date, user_id) VALUES ('Merge target fixture', ?, 'デザイン', 3, '2027-02-01', ?), ('Merge source fixture', ?, '資格', 1, '2026-12-25', ?), ('Merge prerequisite fixture', NULL, '資格', 2, NULL, ?), ('Merge successor fixture', NULL, '資格', 2, NULL, ?)",
+                "先".repeat(255), ownerId, "元".repeat(255), adminId, adminId, adminId);
+        long target = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Merge target fixture'", Long.class);
+        long source = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Merge source fixture'", Long.class);
+        long prerequisite = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Merge prerequisite fixture'", Long.class);
+        long successor = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Merge successor fixture'", Long.class);
+        var mapper = context.getBean(TodoMapper.class);
+        mapper.insertSubtask(target, "Target child");
+        mapper.insertSubtask(source, "Source child");
+        var tags = context.getBean(TagService.class);
+        tags.save(target, List.of("Merge shared tag", "Merge target tag"));
+        tags.save(source, List.of("Merge shared tag", "Merge source tag"));
+        var edges = context.getBean(DependencyMapper.class);
+        edges.insert(source, prerequisite);
+        edges.insert(successor, source);
+        edges.insert(successor, target);
+        edges.insert(target, source);
+        var member = login(mvc, "merge-member", "merge-test-password");
+        var memberPage = mvc.perform(get("/todos/merge").session(member)).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Merge source fixture")))).andReturn();
+        mvc.perform(post("/todos/merge").session(member).param("_csrf", csrf(memberPage))
+                .param("targetId", "" + target).param("sourceId", "" + source)).andExpect(status().isNotFound());
+        var page = mvc.perform(get("/todos/merge").session(admin).param("targetId", "" + target))
+                .andExpect(status().isOk()).andExpect(view().name("merge")).andReturn();
+        String token = csrf(page);
+        byte[] fileData = "merge attachment contents".getBytes(StandardCharsets.UTF_8);
+        mvc.perform(multipart("/todos/{id}/attachments", source)
+                .file(new MockMultipartFile("file", "merge.txt", "text/plain", fileData))
+                .session(admin).param("_csrf", token)).andExpect(status().is3xxRedirection());
+        long attachmentId = jdbc.queryForObject("SELECT id FROM todo_attachments WHERE todo_id = ?", Long.class, source);
+        String storageName = jdbc.queryForObject("SELECT storage_name FROM todo_attachments WHERE id = ?", String.class, attachmentId);
+        mvc.perform(post("/todos/merge/confirm").session(admin).param("_csrf", token)
+                .param("targetId", "" + target).param("sourceId", "" + source))
+                .andExpect(view().name("merge-confirm"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("統合して元タスクを削除")));
+        mvc.perform(post("/todos/merge").session(admin).param("targetId", "" + target).param("sourceId", "" + source))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/todos/merge").session(admin).param("_csrf", token)
+                .param("targetId", "" + target).param("sourceId", "" + source))
+                .andExpect(redirectedUrl("/todos")).andExpect(flash().attribute("message", "merge.success"));
+        Todo merged = mapper.findById(target, null);
+        String detail = "先".repeat(255) + "\n\n" + "元".repeat(255);
+        assertThat(merged.getDetail()).isEqualTo(detail);
+        assertThat(merged.getTitle()).isEqualTo("Merge target fixture");
+        assertThat(merged.getCategory()).isEqualTo("デザイン");
+        assertThat(merged.getPriority()).isEqualTo(1);
+        assertThat(merged.getDueDate()).isEqualTo(java.time.LocalDate.of(2026, 12, 25));
+        assertThat(merged.getCompleted()).isFalse();
+        assertThat(mapper.findById(source, null)).isNull();
+        assertThat(mapper.findSubtasks(target)).extracting(Todo::getTitle).containsExactly("Target child", "Source child");
+        assertThat(jdbc.queryForList("SELECT DISTINCT user_id FROM todos WHERE parent_id = ?", Long.class, target)).containsExactly(ownerId);
+        assertThat(tags.findNames(target)).containsExactly("Merge shared tag", "Merge source tag", "Merge target tag");
+        assertThat(tags.findNames(source)).isEmpty();
+        assertThat(edges.findEdges()).contains(new DependencyMapper.Edge(prerequisite, target), new DependencyMapper.Edge(target, successor));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_dependencies WHERE task_id = ? OR prerequisite_id = ?", Integer.class, source, source)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_dependencies WHERE task_id = ? OR prerequisite_id = ?", Integer.class, target, target)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM merge_history WHERE target_id = ? AND source_id = ? AND merged_by = ?", Integer.class, target, source, adminId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT source_before FROM merge_history WHERE source_id = ?", String.class, source)).contains("Merge source fixture");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM todo_history WHERE todo_id IN (?, ?) AND operation = 'MERGE'", Integer.class, target, source)).isEqualTo(2);
+        assertThat(attachmentDirectory.resolve(storageName)).exists();
+        mvc.perform(get("/todos/{id}/attachments/{attachmentId}", target, attachmentId).session(member))
+                .andExpect(status().isOk()).andExpect(content().bytes(fileData));
+        mvc.perform(get("/todos/{id}/edit", target).session(member)).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("<textarea")));
+        mvc.perform(post("/todos/{id}/confirm", target).session(member).param("_csrf", csrf(memberPage))
+                .param("title", merged.getTitle()).param("category", merged.getCategory()).param("priority", "1")
+                .param("detail", detail).param("completed", "false")).andExpect(view().name("edit-confirm"));
+        mvc.perform(post("/todos/merge").session(admin).param("_csrf", token)
+                .param("targetId", "" + target).param("sourceId", "" + source)).andExpect(status().isNotFound());
+        assertThat(mapper.findById(target, null).getDetail()).isEqualTo(detail);
+    }
+
+    @Test
+    @Transactional
+    void mergeRechecksDependenciesAtExecutionAndRejectsSelfMerges() throws Exception {
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
+        var admin = login(mvc, "administrator", "admin-test-password");
+        long owner = users.findByUsername("administrator").getId();
+        jdbc.update("INSERT INTO todos (title, user_id) VALUES ('Merge cycle A', ?), ('Merge cycle B', ?), ('Merge cycle C', ?)", owner, owner, owner);
+        var ids = jdbc.queryForList("SELECT id FROM todos WHERE title LIKE 'Merge cycle %' ORDER BY title", Long.class);
+        long target = ids.get(0), middle = ids.get(1), source = ids.get(2);
+        var page = mvc.perform(get("/todos/merge").session(admin)).andReturn();
+        String token = csrf(page);
+        mvc.perform(post("/todos/merge/confirm").session(admin).param("_csrf", token)
+                .param("targetId", "" + target).param("sourceId", "" + source)).andExpect(view().name("merge-confirm"));
+        var edges = context.getBean(DependencyMapper.class);
+        edges.insert(middle, target);
+        edges.insert(source, middle);
+        mvc.perform(post("/todos/merge").session(admin).param("_csrf", token)
+                .param("targetId", "" + target).param("sourceId", "" + source))
+                .andExpect(view().name("merge")).andExpect(model().attributeHasErrors("selection"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("統合後に依存関係が循環")));
+        mvc.perform(post("/todos/merge/confirm").session(admin).param("_csrf", token)
+                .param("targetId", "" + target).param("sourceId", "" + target))
+                .andExpect(view().name("merge")).andExpect(model().attributeHasErrors("selection"));
+        mvc.perform(post("/todos/merge/confirm").session(admin).param("_csrf", token))
+                .andExpect(view().name("merge")).andExpect(model().attributeHasFieldErrors("selection", "targetId", "sourceId"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM todos WHERE id IN (?, ?, ?)", Integer.class, target, middle, source)).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM merge_history WHERE source_id = ?", Integer.class, source)).isZero();
+    }
+
+    @Test
+    void rollsBackEveryMergeChangeWhenHistoryCannotBeSaved() {
+        jdbc.update("INSERT INTO users (username, password_hash, role) VALUES ('merge-rollback', 'unused-test-hash', 'USER')");
+        var actor = new AccountPrincipal(users.findByUsername("merge-rollback"));
+        jdbc.update("INSERT INTO todos (title, detail, priority, user_id) VALUES ('Merge rollback target', 'Target', 3, ?), ('Merge rollback source', 'Source', 1, ?), ('Merge rollback prerequisite', NULL, 2, ?)", actor.getId(), actor.getId(), actor.getId());
+        long target = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Merge rollback target'", Long.class);
+        long source = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Merge rollback source'", Long.class);
+        long prerequisite = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Merge rollback prerequisite'", Long.class);
+        context.getBean(TodoMapper.class).insertSubtask(source, "Merge rollback child");
+        context.getBean(TagService.class).save(source, List.of("Merge rollback tag"));
+        context.getBean(DependencyMapper.class).insert(source, prerequisite);
+        jdbc.update("INSERT INTO todo_attachments (todo_id, original_name, storage_name, size_bytes) VALUES (?, 'rollback.txt', ?, 1)", source, java.util.UUID.randomUUID().toString());
+        jdbc.execute("ALTER TABLE merge_history ADD CONSTRAINT reject_test_merge CHECK (source_id <> " + source + ")");
+        try {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> context.getBean(TodoMergeService.class).merge(target, source, actor))
+                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            var mapper = context.getBean(TodoMapper.class);
+            assertThat(mapper.findById(source, actor.getId()).getDetail()).isEqualTo("Source");
+            assertThat(mapper.findById(target, actor.getId()).getDetail()).isEqualTo("Target");
+            assertThat(mapper.findById(target, actor.getId()).getPriority()).isEqualTo(3);
+            assertThat(mapper.findSubtasks(source)).hasSize(1);
+            assertThat(mapper.findSubtasks(target)).isEmpty();
+            assertThat(context.getBean(TagMapper.class).findNames(target)).isEmpty();
+            assertThat(context.getBean(TagMapper.class).findNames(source)).containsExactly("Merge rollback tag");
+            assertThat(context.getBean(DependencyMapper.class).findEdges()).contains(new DependencyMapper.Edge(prerequisite, source));
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM todo_attachments WHERE todo_id = ?", Integer.class, source)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM merge_history WHERE source_id = ?", Integer.class, source)).isZero();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM todo_history WHERE todo_id IN (?, ?) AND operation = 'MERGE'", Integer.class, target, source)).isZero();
+        } finally {
+            jdbc.execute("ALTER TABLE merge_history DROP CONSTRAINT reject_test_merge");
+            jdbc.update("DELETE FROM users WHERE id = ?", actor.getId());
+            jdbc.update("DELETE FROM tags WHERE name = 'Merge rollback tag'");
+        }
+    }
+
     private org.springframework.mock.web.MockHttpSession login(MockMvc mvc, String username, String password)
             throws Exception {
         var loginPage = mvc.perform(get("/login")).andExpect(status().isOk()).andReturn();

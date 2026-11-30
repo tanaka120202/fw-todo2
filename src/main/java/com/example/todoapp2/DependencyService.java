@@ -80,6 +80,28 @@ public class DependencyService {
         dependencies.delete(taskId, prerequisiteId);
     }
 
+    public void requireAcyclic(List<Edge> edges) {
+        Map<Long, List<Long>> neighbors = adjacency(edges, false);
+        Map<Long, Integer> incoming = new HashMap<>();
+        for (Edge edge : edges) {
+            incoming.putIfAbsent(edge.prerequisiteId(), 0);
+            incoming.merge(edge.taskId(), 1, Integer::sum);
+        }
+        var queue = new ArrayDeque<Long>();
+        incoming.forEach((id, count) -> {
+            if (count == 0) queue.add(id);
+        });
+        int visited = 0;
+        while (!queue.isEmpty()) {
+            long current = queue.remove();
+            visited++;
+            for (Long next : neighbors.getOrDefault(current, List.of())) {
+                if (incoming.merge(next, -1, Integer::sum) == 0) queue.add(next);
+            }
+        }
+        if (visited != incoming.size()) throw new CycleException();
+    }
+
     private void requireTask(long id, AccountPrincipal actor) {
         if (todos.findById(id, owner(actor)) == null) throw new TodoNotFoundException();
     }

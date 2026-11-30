@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ja" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{merge.title}">タスクを統合</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+<main class="container">
+    <h1 class="page-title" th:text="#{merge.title}">タスクを統合</h1>
+    <a class="link" th:href="@{/todos}" th:text="#{todo.list.link}">ToDo一覧へ</a>
+    <p th:text="#{merge.rules}"></p>
+    <p th:text="#{merge.completion}"></p>
+    <form th:action="@{/todos/merge/confirm}" method="post" th:object="${selection}">
+        <p class="error" th:each="error : ${#fields.globalErrors()}" th:text="${error}"></p>
+        <div class="form-row">
+            <label class="form-label" for="targetId" th:text="#{merge.target}">残すタスク</label>
+            <select class="form-input" th:field="*{targetId}" required>
+                <option value="" th:text="#{dependency.placeholder}">選択してください</option>
+                <option th:each="todo : ${todos}" th:value="${todo.id}" th:text="${todo.title + ' (#' + todo.id + ')'}"></option>
+            </select>
+            <p class="error" th:if="${#fields.hasErrors('targetId')}" th:errors="*{targetId}"></p>
+        </div>
+        <div class="form-row">
+            <label class="form-label" for="sourceId" th:text="#{merge.source}">統合後に削除するタスク</label>
+            <select class="form-input" th:field="*{sourceId}" required>
+                <option value="" th:text="#{dependency.placeholder}">選択してください</option>
+                <option th:each="todo : ${todos}" th:value="${todo.id}" th:text="${todo.title + ' (#' + todo.id + ')'}"></option>
+            </select>
+            <p class="error" th:if="${#fields.hasErrors('sourceId')}" th:errors="*{sourceId}"></p>
+        </div>
+        <button class="btn" type="submit" th:text="#{action.confirm}">確認する</button>
+    </form>
+</main>
+<div th:replace="~{shortcuts :: controls}"></div>
+</body>
+</html>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.todoapp2.TodoMergeMapper">
+    <select id="findOwner" resultType="java.lang.Long">
+        SELECT user_id FROM todos WHERE id = #{taskId}
+    </select>
+    <update id="moveSubtasks">
+        UPDATE todos SET parent_id = #{targetId}, user_id = #{ownerId,jdbcType=BIGINT}
+        WHERE parent_id = #{sourceId}
+    </update>
+    <insert id="copyTags">
+        INSERT INTO todo_tags (todo_id, tag_id)
+        SELECT #{targetId}, tag_id FROM todo_tags WHERE todo_id = #{sourceId}
+        ON DUPLICATE KEY UPDATE tag_id = tag_id
+    </insert>
+    <update id="moveAttachments">
+        UPDATE todo_attachments SET todo_id = #{targetId} WHERE todo_id = #{sourceId}
+    </update>
+    <delete id="deleteSourceDependencies">
+        DELETE FROM task_dependencies WHERE task_id = #{sourceId} OR prerequisite_id = #{sourceId}
+    </delete>
+    <insert id="insertHistory">
+        INSERT INTO merge_history (target_id, source_id, merged_by, target_before, source_before, merged_after)
+        VALUES (#{targetId}, #{sourceId}, #{actorId}, #{targetBefore}, #{sourceBefore}, #{mergedAfter})
+    </insert>
+</mapper>

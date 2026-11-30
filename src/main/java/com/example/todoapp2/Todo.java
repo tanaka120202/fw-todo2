@@ -31,7 +31,6 @@ public class Todo {
     @NotBlank(message = "{validation.title.required}")
     @Size(max = 255, message = "{validation.title.size}")
     private String title;
-    @Size(max = 255, message = "{validation.detail.size}")
     private String detail;
     @NotBlank(message = "{validation.category.required}")
     private String category;

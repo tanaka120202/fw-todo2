@@ -13,7 +13,7 @@
     <a class="link" th:href="@{/todos}" th:text="#{todo.list.link}">ToDo一覧へ</a>
     <h1 class="page-title" th:text="${parent.title}"></h1>
     <span class="tag-chip" th:each="name : ${parent.tagNames}" th:text="${name}"></span>
-    <p th:if="${!#strings.isEmpty(parent.detail)}" th:text="${parent.detail}"></p>
+    <p class="todo-description" th:if="${!#strings.isEmpty(parent.detail)}" th:text="${parent.detail}"></p>
     <p th:if="${parent.dueDate != null}">
         <span th:text="#{todo.due}">期限</span>
         <time th:datetime="${parent.dueDate}" th:text="${parent.dueDate}"></time>
@@ -21,6 +21,7 @@
     <p th:text="${parent.completed} ? #{todo.completed} : #{todo.incomplete}"></p>
     <p id="dependency-blocked" class="dependency-blocked" th:hidden="${!dependencyBlocked}" th:text="#{dependency.blocked}">ブロック中</p>
     <a class="link" th:href="@{/todos/{id}/edit(id=${parent.id})}" th:text="#{todo.edit}">編集</a>
+    <a class="link" th:href="@{/todos/merge(targetId=${parent.id})}" th:text="#{merge.title}">タスクを統合</a>
     <form method="post" th:action="@{/todo/{id}/duplicate(id=${parent.id})}">
         <label><input type="checkbox" name="includeSubtasks" value="true" checked>
             <span th:text="#{todo.duplicate.subtasks}">サブタスクも複製</span>

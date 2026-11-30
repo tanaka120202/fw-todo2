@@ -10,7 +10,7 @@
     <main class="container">
         <h1 class="page-title" th:text="#{todo.confirm.edit}">編集の確認</h1>
         <p class="confirm-value"><span th:text="#{todo.title}">やること</span>：<span th:text="${#strings.isEmpty(todo.title) ? #messages.msg('value.none') : todo.title}">（入力なし）</span></p>
-        <p class="confirm-value"><span th:text="#{todo.detail}">メモ</span>：<span th:text="${#strings.isEmpty(todo.detail) ? #messages.msg('value.none') : todo.detail}">（入力なし）</span></p>
+        <p class="confirm-value"><span th:text="#{todo.detail}">メモ</span>：<span class="todo-description" th:text="${#strings.isEmpty(todo.detail) ? #messages.msg('value.none') : todo.detail}">（入力なし）</span></p>
         <p class="confirm-value"><span th:text="#{todo.category}">ジャンル</span>：<span th:text="${#strings.isEmpty(todo.category) ? #messages.msg('value.none') : (#messages.msgOrNull('category.' + todo.category) ?: todo.category)}">（入力なし）</span></p>
         <p class="confirm-value"><span th:text="#{todo.priority}">優先度</span>：<span th:text="${todo.priority == null ? #messages.msg('value.none') : (todo.priority == 1 ? #messages.msg('priority.high') : (todo.priority == 2 ? #messages.msg('priority.medium') : #messages.msg('priority.low')))}">（入力なし）</span></p>
         <p class="confirm-value"><span th:text="#{todo.due}">期限</span>：<span th:text="${todo.dueDate == null ? #messages.msg('value.none') : #temporals.format(todo.dueDate, 'yyyy-MM-dd')}">（入力なし）</span></p>

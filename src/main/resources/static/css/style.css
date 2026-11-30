@@ -377,3 +377,8 @@ body {
     font-family: inherit;
     font-size: 14px;
 }
+
+.todo-description {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
