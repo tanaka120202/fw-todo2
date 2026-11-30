@@ -47,3 +47,16 @@ CREATE TABLE IF NOT EXISTS todo_attachments (
 );
 
 ALTER TABLE users ADD COLUMN reminder_email VARCHAR(254) NULL;
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    action VARCHAR(16) NOT NULL,
+    entity_type VARCHAR(24) NOT NULL,
+    entity_id BIGINT NULL,
+    user_id BIGINT NULL,
+    old_value CLOB NULL,
+    new_value CLOB NULL,
+    ip_address VARCHAR(45) NULL,
+    outcome VARCHAR(16) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

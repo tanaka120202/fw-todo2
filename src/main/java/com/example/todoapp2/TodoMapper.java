@@ -20,6 +20,8 @@ public interface TodoMapper {
 
     int deleteById(@Param("id") Long id, @Param("ownerId") Long ownerId);
 
+    List<Todo> findForAudit(@Param("ids") List<Long> ids, @Param("ownerId") Long ownerId);
+
     List<Long> lockIds(@Param("ids") List<Long> ids, @Param("ownerId") Long ownerId);
 
     int deleteByIds(@Param("ids") List<Long> ids, @Param("ownerId") Long ownerId);

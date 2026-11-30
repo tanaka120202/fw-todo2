@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ja" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{audit.title}">監査ログ</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+<main class="container">
+    <h1 class="page-title" th:text="#{audit.title}">監査ログ</h1>
+    <a class="link" th:href="@{/todos}" th:text="#{todo.list.link}">ToDo一覧へ</a>
+    <form class="search-bar" th:action="@{/admin/audit-logs}" method="get">
+        <label><span th:text="#{action.actions}">操作</span>
+            <select class="form-input" name="action">
+                <option value="" th:text="#{action.all}">すべて</option>
+                <option th:each="item : ${actions}" th:value="${item}" th:text="${item}" th:selected="${item == action}"></option>
+            </select>
+        </label>
+        <label><span th:text="#{audit.actor}">実行ユーザーID</span>
+            <input class="form-input" type="number" name="userId" min="1" th:value="${userId}">
+        </label>
+        <label>ToDo ID <input class="form-input" type="number" name="entityId" min="1" th:value="${entityId}"></label>
+        <button class="btn" type="submit" th:text="#{action.filter}">絞り込む</button>
+    </form>
+    <p th:text="#{audit.limit}">最新100件を表示します。</p>
+    <p th:if="${logs.isEmpty()}" th:text="#{audit.empty}">該当する記録がありません。</p>
+    <div th:unless="${logs.isEmpty()}" style="overflow-x: auto">
+        <table class="todo-table">
+            <thead>
+                <tr>
+                    <th th:text="#{audit.date}">日時</th><th th:text="#{action.actions}">操作</th>
+                    <th th:text="#{audit.outcome}">結果</th><th>ToDo ID</th>
+                    <th th:text="#{audit.actor}">実行ユーザーID</th><th>IP</th>
+                    <th th:text="#{audit.values}">変更前・変更後</th>
+                </tr>
+            </thead>
+            <tbody>
+            <tr th:each="log : ${logs}">
+                <td th:text="${#temporals.format(log.createdAt, 'yyyy-MM-dd HH:mm:ss')}"></td>
+                <td th:text="${log.action}"></td><td th:text="${log.outcome}"></td>
+                <td th:text="${log.entityId}"></td><td th:text="${log.userId}"></td><td th:text="${log.ipAddress}"></td>
+                <td>
+                    <details>
+                        <summary th:text="#{audit.values}">変更前・変更後</summary>
+                        <strong th:text="#{audit.before}">変更前</strong><pre th:text="${log.oldValue} ?: '-'"></pre>
+                        <strong th:text="#{audit.after}">変更後</strong><pre th:text="${log.newValue} ?: '-'"></pre>
+                    </details>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</body>
+</html>

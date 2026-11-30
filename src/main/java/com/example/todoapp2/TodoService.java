@@ -54,6 +54,7 @@ public class TodoService {
         return todoMapper.findById(id, ownerId(account));
     }
 
+    @Auditable(Auditable.Action.CREATE)
     public int create(Todo todo) {
         AccountPrincipal account = currentAccount();
         String operationId = audit.recordAttempt("CREATE", null);
@@ -65,6 +66,7 @@ public class TodoService {
         return result;
     }
 
+    @Auditable(Auditable.Action.UPDATE)
     public int update(Todo todo) {
         Long ownerId = ownerId(currentAccount());
         String operationId = audit.recordAttempt("UPDATE", todo.getId());
@@ -76,6 +78,7 @@ public class TodoService {
         return result;
     }
 
+    @Auditable(Auditable.Action.DELETE)
     public int delete(Long id) {
         Long ownerId = ownerId(currentAccount());
         String operationId = audit.recordAttempt("DELETE", id);
@@ -92,6 +95,7 @@ public class TodoService {
         return result;
     }
 
+    @Auditable(Auditable.Action.BULK_DELETE)
     public int deleteByIds(List<Long> ids) {
         Long ownerId = ownerId(currentAccount());
         if (ids.isEmpty()) {

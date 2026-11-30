@@ -114,6 +114,7 @@ class UserManagementTests {
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Member API task")))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Member task"))));
+        mvc.perform(get("/admin/audit-logs").session(memberSession)).andExpect(status().isForbidden());
         long adminTodoId = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Admin task'", Long.class);
         mvc.perform(get("/api/todos/{id}", adminTodoId).session(memberSession)).andExpect(status().isNotFound());
         mvc.perform(post("/todos/{id}/delete", adminTodoId).session(memberSession).param("_csrf", csrf(todoPage)))
@@ -229,6 +230,7 @@ class UserManagementTests {
         assertThat(attributes.getTransactionAttribute(TodoService.class.getMethod("findById", Long.class),
                 TodoService.class).isReadOnly()).isTrue();
 
+        long lastAuditId = jdbc.queryForObject("SELECT COALESCE(MAX(id), 0) FROM audit_logs", Long.class);
         int auditsBefore = jdbc.queryForObject("SELECT COUNT(*) FROM todo_audit_log", Integer.class);
         int historiesBefore = jdbc.queryForObject("SELECT COUNT(*) FROM todo_history", Integer.class);
         jdbc.execute("ALTER TABLE todo_history ADD CONSTRAINT reject_create CHECK (operation <> 'CREATE') NOCHECK");
@@ -243,6 +245,8 @@ class UserManagementTests {
                 Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM todo_history", Integer.class)).isEqualTo(historiesBefore);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM todo_audit_log", Integer.class)).isEqualTo(auditsBefore + 1);
+        assertThat(jdbc.queryForObject("SELECT outcome FROM audit_logs WHERE id > ?", String.class, lastAuditId))
+                .isEqualTo("ROLLED_BACK");
 
         mvc.perform(post("/api/todo").header("Authorization", credentials)
                 .contentType("application/json").content(payload)).andExpect(status().isCreated());
@@ -407,6 +411,40 @@ class UserManagementTests {
                 .andExpect(redirectedUrl("/settings/reminders"));
         assertThat(jdbc.queryForObject("SELECT reminder_email FROM users WHERE username = 'administrator'", String.class))
                 .isNull();
+    }
+
+    @Test
+    void adminCanSearchAuditWithBeforeAndAfterJsonAndActor() throws Exception {
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
+        String credentials = basicAuth("administrator", "admin-test-password");
+        var created = mvc.perform(post("/api/todo").header("Authorization", credentials)
+                .contentType("application/json").content("""
+                        {"title":"Audit before","category":"デザイン","priority":1}
+                        """)).andExpect(status().isCreated()).andReturn();
+        String location = Objects.requireNonNull(created.getResponse().getHeader("Location"));
+        long id = Long.parseLong(location.substring(location.lastIndexOf('/') + 1));
+        mvc.perform(put(location).header("Authorization", credentials)
+                .contentType("application/json").content("""
+                        {"title":"Audit after","category":"デザイン","priority":2}
+                        """)).andExpect(status().isOk());
+        long actorId = jdbc.queryForObject("SELECT id FROM users WHERE username = 'administrator'", Long.class);
+        var row = jdbc.queryForMap("""
+                SELECT CAST(old_value AS VARCHAR) AS old_value, CAST(new_value AS VARCHAR) AS new_value, outcome, user_id, ip_address
+                FROM audit_logs WHERE action = 'UPDATE' AND entity_id = ?
+                """, id);
+        var json = new tools.jackson.databind.json.JsonMapper();
+        assertThat(json.readTree(row.get("OLD_VALUE").toString()).get("title").asText()).isEqualTo("Audit before");
+        assertThat(json.readTree(row.get("NEW_VALUE").toString()).get("title").asText()).isEqualTo("Audit after");
+        assertThat(row).containsEntry("OUTCOME", "COMMITTED").containsEntry("USER_ID", actorId)
+                .containsEntry("IP_ADDRESS", "127.0.0.1");
+        mvc.perform(get("/admin/audit-logs").header("Authorization", credentials)
+                .param("action", "UPDATE").param("userId", String.valueOf(actorId)).param("entityId", String.valueOf(id)))
+                .andExpect(status().isOk()).andExpect(view().name("admin/audit-logs"))
+                .andExpect(model().attribute("logs", org.hamcrest.Matchers.hasSize(1)));
+        mvc.perform(delete(location).header("Authorization", credentials)).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT outcome FROM audit_logs WHERE action = 'DELETE' AND entity_id = ?",
+                String.class, id)).isEqualTo("COMMITTED");
     }
 
     private void assertMcpTodoScope(MockMvc mvc, String credentials) throws Exception {
