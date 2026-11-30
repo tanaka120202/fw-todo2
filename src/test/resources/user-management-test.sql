@@ -93,3 +93,12 @@ CREATE TABLE todo_tags (
     FOREIGN KEY (todo_id) REFERENCES todos(id) ON DELETE CASCADE,
     FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
 );
+
+CREATE TABLE task_dependencies (
+    task_id BIGINT NOT NULL,
+    prerequisite_id BIGINT NOT NULL,
+    PRIMARY KEY (task_id, prerequisite_id),
+    FOREIGN KEY (task_id) REFERENCES todos(id) ON DELETE CASCADE,
+    FOREIGN KEY (prerequisite_id) REFERENCES todos(id) ON DELETE CASCADE,
+    CHECK (task_id <> prerequisite_id)
+);

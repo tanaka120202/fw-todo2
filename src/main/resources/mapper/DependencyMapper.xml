@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.todoapp2.DependencyMapper">
+    <select id="findTasks" resultType="com.example.todoapp2.DependencyMapper$TaskNode">
+        SELECT id, title, completed, TRUE AS accessible FROM todos
+        WHERE parent_id IS NULL
+        <if test="ownerId != null">AND user_id = #{ownerId}</if>
+        ORDER BY title, id
+    </select>
+    <select id="findEdges" resultType="com.example.todoapp2.DependencyMapper$Edge">
+        SELECT prerequisite_id, task_id FROM task_dependencies ORDER BY prerequisite_id, task_id
+    </select>
+    <select id="isBlocked" resultType="boolean">
+        SELECT COUNT(*) &gt; 0 FROM task_dependencies dependency
+        JOIN todos prerequisite ON prerequisite.id = dependency.prerequisite_id
+        WHERE dependency.task_id = #{taskId} AND prerequisite.completed = FALSE
+    </select>
+    <insert id="insert">
+        INSERT INTO task_dependencies (task_id, prerequisite_id) VALUES (#{taskId}, #{prerequisiteId})
+    </insert>
+    <delete id="delete">
+        DELETE FROM task_dependencies WHERE task_id = #{taskId} AND prerequisite_id = #{prerequisiteId}
+    </delete>
+</mapper>

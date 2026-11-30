@@ -331,3 +331,49 @@ body {
 #todo-list tr {
     scroll-margin-top: 180px;
 }
+
+.dependency-blocked {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 6px;
+    background: #fef3c7;
+    color: #92400e;
+    font-weight: bold;
+}
+
+.dependency-blocked[hidden] {
+    display: none;
+}
+
+#dependency-form {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+#dependency-form select {
+    flex: 1;
+    min-width: 180px;
+}
+
+#dependency-list li {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 8px 0;
+}
+
+.dependency-graph {
+    max-height: 600px;
+    overflow: auto;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+}
+
+.dependency-graph svg {
+    display: block;
+    font-family: inherit;
+    font-size: 14px;
+}

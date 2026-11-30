@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title th:text="#{todo.details}">ToDo詳細</title>
     <link rel="stylesheet" th:href="@{/css/style.css}">
+    <meta name="csrf-token" th:content="${_csrf.token}">
+    <meta name="csrf-header" th:content="${_csrf.headerName}">
 </head>
 <body>
 <main class="container" th:with="parent=${details.parent}">
@@ -17,6 +19,7 @@
         <time th:datetime="${parent.dueDate}" th:text="${parent.dueDate}"></time>
     </p>
     <p th:text="${parent.completed} ? #{todo.completed} : #{todo.incomplete}"></p>
+    <p id="dependency-blocked" class="dependency-blocked" th:hidden="${!dependencyBlocked}" th:text="#{dependency.blocked}">ブロック中</p>
     <a class="link" th:href="@{/todos/{id}/edit(id=${parent.id})}" th:text="#{todo.edit}">編集</a>
     <form method="post" th:action="@{/todo/{id}/duplicate(id=${parent.id})}">
         <label><input type="checkbox" name="includeSubtasks" value="true" checked>
@@ -24,6 +27,24 @@
         </label>
         <button class="btn" type="submit" th:text="#{todo.duplicate}">複製</button>
     </form>
+    <section id="task-dependencies" th:attr="data-url=@{/api/todo/{id}/dependencies(id=${parent.id})},data-task-base=@{/todos/},data-loading=#{dependency.loading},data-failed=#{dependency.failed},data-updated=#{dependency.updated},data-empty=#{dependency.empty},data-placeholder=#{dependency.placeholder},data-candidates=#{dependency.candidates},data-existing=#{dependency.existing},data-complete=#{todo.completed},data-incomplete=#{todo.incomplete},data-private=#{dependency.private}">
+        <h2 th:text="#{dependency.title}">前提タスク</h2>
+        <form id="dependency-form" th:action="@{/api/todo/{id}/dependencies(id=${parent.id})}" method="post">
+            <label class="form-label" for="dependency-select" th:text="#{dependency.select}">前提タスクを選択</label>
+            <select id="dependency-select" class="form-input" name="prerequisiteId" required disabled>
+                <option value="" th:text="#{dependency.placeholder}">選択してください</option>
+            </select>
+            <button id="dependency-add" class="btn" type="submit" disabled th:text="#{dependency.add}">追加</button>
+            <button id="dependency-remove" class="btn sub" type="button" disabled th:text="#{dependency.remove}">依存関係を削除</button>
+        </form>
+        <p id="dependency-status" role="status" aria-live="polite"></p>
+        <ul id="dependency-list"></ul>
+        <h3 id="dependency-graph-title" th:text="#{dependency.graph}">依存関係</h3>
+        <p th:text="#{dependency.direction}">矢印は前提タスクから後続タスクへの向きです。</p>
+        <div class="dependency-graph">
+            <svg id="dependency-graph" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="dependency-graph-title"></svg>
+        </div>
+    </section>
     <h2 th:text="#{subtask.title}">サブタスク</h2>
     <label for="subtask-progress" th:text="#{subtask.progress(${details.completedCount()},${details.children.size()},${details.progress()})}"></label>
     <progress id="subtask-progress" max="100" th:value="${details.progress()}"></progress>
@@ -48,6 +69,7 @@
         <button class="btn" type="submit" th:text="#{subtask.add}">追加</button>
     </form>
 </main>
+    <script th:src="@{/js/task-dependencies.js}" defer></script>
     <div th:replace="~{shortcuts :: controls}"></div>
 </body>
 </html>

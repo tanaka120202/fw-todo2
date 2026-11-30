@@ -919,6 +919,117 @@ class UserManagementTests {
         assertThat(mapper.findById(id, null).getDueDate()).isEqualTo(today.plusDays(3));
     }
 
+    @Test
+    @Transactional
+    void dependenciesRejectCyclesRespectOwnershipAndTrackBlocking() throws Exception {
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
+        var admin = login(mvc, "administrator", "admin-test-password");
+        long adminId = users.findByUsername("administrator").getId();
+        jdbc.update("INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'USER')",
+                "dependency-member", encoder.encode("dependency-test-password"));
+        long memberId = users.findByUsername("dependency-member").getId();
+        jdbc.update("INSERT INTO todos (title, user_id) VALUES ('Dependency A', ?), ('Dependency B', ?), ('Dependency C', ?), ('Dependency D', ?), ('Dependency own', ?)",
+                adminId, adminId, adminId, adminId, memberId);
+        long a = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Dependency A'", Long.class);
+        long b = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Dependency B'", Long.class);
+        long c = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Dependency C'", Long.class);
+        long d = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Dependency D'", Long.class);
+        long own = jdbc.queryForObject("SELECT id FROM todos WHERE title = 'Dependency own'", Long.class);
+        var page = mvc.perform(get("/todos/{id}", c).session(admin)).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("dependency-graph")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("task-dependencies.js"))).andReturn();
+        String token = csrf(page);
+        mvc.perform(get("/api/todo/{id}/dependencies", c)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/todo/{id}/dependencies", b).session(admin).contentType("application/json")
+                .header("X-Requested-With", "XMLHttpRequest").content("{\"prerequisiteId\":" + a + "}"))
+                .andExpect(status().isForbidden());
+        for (long[] edge : List.of(new long[]{a, b}, new long[]{b, c}, new long[]{a, c}, new long[]{a, d})) {
+            mvc.perform(post("/api/todo/{id}/dependencies", edge[1]).session(admin).contentType("application/json")
+                    .header("X-Requested-With", "XMLHttpRequest").header("X-CSRF-TOKEN", token)
+                    .content("{\"prerequisiteId\":" + edge[0] + "}"))
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.success").value(true));
+        }
+        mvc.perform(get("/api/todo/{id}/dependencies", c).session(admin))
+                .andExpect(jsonPath("$.data.blocked").value(true)).andExpect(jsonPath("$.data.prerequisites.length()").value(2))
+                .andExpect(jsonPath("$.data.nodes.length()").value(4)).andExpect(jsonPath("$.data.edges.length()").value(4));
+        mvc.perform(get("/todos/{id}", c).session(admin)).andExpect(model().attribute("dependencyBlocked", true));
+        for (long prerequisite : List.of(c, a)) {
+            mvc.perform(post("/api/todo/{id}/dependencies", a).session(admin).contentType("application/json")
+                    .content("{\"prerequisiteId\":" + prerequisite + "}"))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value("循環する依存関係は追加できません。"));
+        }
+        mvc.perform(post("/api/todo/{id}/dependencies", b).session(admin).contentType("application/json")
+                .content("{\"prerequisiteId\":" + a + "}" )).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_dependencies WHERE task_id IN (?, ?, ?, ?)",
+                Integer.class, a, b, c, d)).isEqualTo(4);
+        context.getBean(TodoMapper.class).setParentCompleted(a, true);
+        mvc.perform(get("/api/todo/{id}/dependencies", c).session(admin)).andExpect(jsonPath("$.data.blocked").value(true));
+        context.getBean(TodoMapper.class).setParentCompleted(b, true);
+        mvc.perform(get("/api/todo/{id}/dependencies", c).session(admin)).andExpect(jsonPath("$.data.blocked").value(false));
+        mvc.perform(get("/todos/{id}", c).session(admin)).andExpect(model().attribute("dependencyBlocked", false));
+        mvc.perform(post("/api/todo/{id}/dependencies", own).session(admin).contentType("application/json")
+                .content("{\"prerequisiteId\":" + a + "}" )).andExpect(status().isCreated());
+        var member = login(mvc, "dependency-member", "dependency-test-password");
+        mvc.perform(get("/api/todo/{id}/dependencies", a).session(member)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/todo/{id}/dependencies", own).session(member))
+                .andExpect(jsonPath("$.data.prerequisites[0].accessible").value(false))
+                .andExpect(jsonPath("$.data.prerequisites[0].title").doesNotExist())
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Dependency A"))));
+        mvc.perform(post("/api/todo/{id}/dependencies", own).session(member).contentType("application/json")
+                .content("{\"prerequisiteId\":" + b + "}" )).andExpect(status().isNotFound());
+        mvc.perform(delete("/api/todo/{id}/dependencies/{prerequisiteId}", a, own).session(member)).andExpect(status().isNotFound());
+        mvc.perform(delete("/api/todo/{id}/dependencies/{prerequisiteId}", own, a).session(member)).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/todo/{id}/dependencies/{prerequisiteId}", own, a).session(member)).andExpect(status().isNoContent());
+        mvc.perform(post("/api/todo/{id}/dependencies", c).session(admin).contentType("application/json").content("{}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/todo/{id}/dependencies", c).session(admin).contentType("application/json").content("{\"prerequisiteId\":-1}"))
+                .andExpect(status().isBadRequest());
+        context.getBean(TodoMapper.class).insertSubtask(a, "Dependency child");
+        long child = jdbc.queryForObject("SELECT id FROM todos WHERE parent_id = ?", Long.class, a);
+        mvc.perform(post("/api/todo/{id}/dependencies", c).session(admin).contentType("application/json")
+                .content("{\"prerequisiteId\":" + child + "}" )).andExpect(status().isNotFound());
+        context.getBean(TodoMapper.class).deleteById(b, null);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_dependencies WHERE task_id = ? OR prerequisite_id = ?", Integer.class, b, b)).isZero();
+        context.getBean(TodoMapper.class).deleteById(a, null);
+        mvc.perform(get("/api/todo/{id}/dependencies", c).session(admin))
+                .andExpect(jsonPath("$.data.blocked").value(false)).andExpect(jsonPath("$.data.prerequisites.length()").value(0));
+    }
+
+    @Test
+    void simultaneousDependencyAdditionsCannotCreateACycle() throws Exception {
+        jdbc.update("INSERT INTO users (username, password_hash, role) VALUES ('dependency-concurrent', 'unused-test-hash', 'USER')");
+        var actor = new AccountPrincipal(users.findByUsername("dependency-concurrent"));
+        jdbc.update("INSERT INTO todos (title, user_id) VALUES ('Concurrent dependency A', ?), ('Concurrent dependency B', ?)", actor.getId(), actor.getId());
+        var ids = jdbc.queryForList("SELECT id FROM todos WHERE user_id = ? ORDER BY id", Long.class, actor.getId());
+        var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+        var start = new java.util.concurrent.CountDownLatch(1);
+        var service = context.getBean(DependencyService.class);
+        try {
+            var futures = new java.util.ArrayList<java.util.concurrent.Future<String>>();
+            for (int index = 0; index < 2; index++) {
+                long taskId = ids.get(index);
+                long prerequisiteId = ids.get(1 - index);
+                futures.add(executor.submit(() -> {
+                    start.await();
+                    try {
+                        service.add(taskId, prerequisiteId, actor);
+                        return "added";
+                    } catch (DependencyService.CycleException cycle) {
+                        return "cycle";
+                    }
+                }));
+            }
+            start.countDown();
+            assertThat(List.of(futures.get(0).get(15, java.util.concurrent.TimeUnit.SECONDS),
+                    futures.get(1).get(15, java.util.concurrent.TimeUnit.SECONDS))).containsExactlyInAnyOrder("added", "cycle");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_dependencies WHERE task_id IN (?, ?)", Integer.class, ids.get(0), ids.get(1))).isEqualTo(1);
+        } finally {
+            executor.shutdownNow();
+            jdbc.update("DELETE FROM users WHERE id = ?", actor.getId());
+        }
+    }
+
     private org.springframework.mock.web.MockHttpSession login(MockMvc mvc, String username, String password)
             throws Exception {
         var loginPage = mvc.perform(get("/login")).andExpect(status().isOk()).andReturn();

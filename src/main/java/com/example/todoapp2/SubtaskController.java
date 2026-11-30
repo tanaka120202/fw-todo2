@@ -13,9 +13,11 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/todos/{parentId}")
 public class SubtaskController {
     private final SubtaskService subtasks;
+    private final DependencyService dependencies;
 
-    public SubtaskController(SubtaskService subtasks) {
+    public SubtaskController(SubtaskService subtasks, DependencyService dependencies) {
         this.subtasks = subtasks;
+        this.dependencies = dependencies;
     }
 
     @GetMapping
@@ -50,6 +52,7 @@ public class SubtaskController {
 
     private String showDetails(long parentId, AccountPrincipal actor, Model model) {
         model.addAttribute("details", subtasks.details(parentId, actor));
+        model.addAttribute("dependencyBlocked", dependencies.isBlocked(parentId, actor));
         return "todo-detail";
     }
 
