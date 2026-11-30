@@ -66,7 +66,8 @@ public class SecurityConfig {
                 // Browser forms cannot send JSON or a DELETE request across origins.
                 .csrf(csrf -> csrf.ignoringRequestMatchers(request ->
                         (api.matches(request) || todoApi.matches(request) || mcp.matches(request))
-                        && ("DELETE".equals(request.getMethod()) || isJson(request))))
+                        && ("DELETE".equals(request.getMethod())
+                            || (isJson(request) && !"XMLHttpRequest".equals(request.getHeader("X-Requested-With"))))))
                 .formLogin(form -> form.loginPage("/login").permitAll())
                 .httpBasic(Customizer.withDefaults())
                 .addFilterBefore(new OncePerRequestFilter() {

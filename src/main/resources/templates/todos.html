@@ -5,9 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title th:text="#{todo.list}">一覧</title>
     <link rel="stylesheet" href="/css/style.css">
+    <meta name="csrf-token" th:content="${_csrf.token}">
+    <meta name="csrf-header" th:content="${_csrf.headerName}">
+    <meta name="csrf-parameter" th:content="${_csrf.parameterName}">
 </head>
 <body>
     <main class="container">
+        <form id="quick-entry" class="quick-entry" th:action="@{/api/todo}" method="post" novalidate
+              th:attr="data-category=${category == '' ? 'プログラミング' : category},data-failed=#{quick.failed},data-expired=#{quick.expired},data-added=#{quick.added},data-display-failed=#{quick.displayFailed}">
+            <label for="quick-title" th:text="#{quick.title}">タスクを追加</label>
+            <div class="quick-entry-controls">
+                <input class="form-input" id="quick-title" name="title" type="text" autocomplete="off"
+                       aria-describedby="quick-defaults quick-error" th:placeholder="#{quick.placeholder}">
+                <button class="btn" type="submit" th:text="#{quick.submit}">追加</button>
+            </div>
+            <small id="quick-defaults" th:text="#{quick.defaults(${#messages.msgOrNull('category.' + (category == '' ? 'プログラミング' : category)) ?: (category == '' ? 'プログラミング' : category)})}"></small>
+            <p id="quick-error" class="error" role="alert" hidden></p>
+            <span id="quick-status" role="status"></span>
+        </form>
         <nav th:replace="~{language :: menu}"></nav>
         <p class="flash" role="status" th:if="${message != null}"
            th:text="${messageCount != null} ? ${#messages.msg(message, messageCount)} : #{${message}}">登録しました</p>
@@ -43,8 +58,8 @@
         <a class="link" href="/calendar" th:href="@{/calendar}" th:text="#{calendar.link}">カレンダーで見る</a>
         <a class="link" th:href="@{/todos/report.csv(keyword=${keyword},category=${category},order=${order})}"
            th:text="#{todo.report}">CSVをダウンロード</a>
-        <p th:if="${#lists.isEmpty(todos)}" th:text="#{todo.empty}">まだ1件も登録されていません</p>
-        <p th:if="${canReorder and todos.size() > 1}" th:text="#{sort.drag.help}">行の取っ手をドラッグして並び替えます。</p>
+        <p id="todo-empty" th:if="${#lists.isEmpty(todos)}" th:text="#{todo.empty}">まだ1件も登録されていません</p>
+        <p id="reorder-help" th:if="${canReorder}" th:hidden="${todos.size() < 2}" th:text="#{sort.drag.help}">行の取っ手をドラッグして並び替えます。</p>
         <p th:if="${order == 'manual' and !canReorder}" th:text="#{sort.drag.filtered}">手動順の変更は絞り込みを解除して行ってください。</p>
         <p id="reorder-status" th:if="${canReorder}" role="status"></p>
         <form th:each="todo : ${todos}" th:id="'duplicate-' + ${todo.id}"
@@ -56,7 +71,7 @@
             <button class="btn" type="submit" name="completed" value="false" th:formaction="@{/todos/status}" data-bulk-status th:text="#{todo.bulk.reopen}">未完了に戻す</button>
             <button class="btn" type="submit" id="bulk-delete" th:text="#{todo.bulk.delete}">選択した項目を削除</button>
         </div>
-        <table class="todo-table" th:unless="${#lists.isEmpty(todos)}">
+        <table id="todo-table" class="todo-table" th:hidden="${#lists.isEmpty(todos)}">
             <thead>
                 <tr>
                     <th><input type="checkbox" id="select-all" th:aria-label="#{todo.select.all}"></th>
@@ -68,7 +83,7 @@
                     <th th:text="#{action.actions}">操作</th>
                 </tr>
             </thead>
-            <tbody th:attr="data-reorder-url=${canReorder} ? @{/api/todo/reorder} : null,
+            <tbody id="todo-list" th:attr="data-reorder-url=${canReorder} ? @{/api/todo/reorder} : null,
                             data-saving=#{sort.saving},data-saved=#{sort.saved},
                             data-conflict=#{sort.conflict},data-failed=#{sort.failed}">
                 <tr th:each="todo : ${todos}" th:attr="data-todo-id=${todo.id}">
@@ -94,36 +109,59 @@
             </tbody>
         </table>
         </form>
+        <template id="quick-row-template">
+            <tr class="todo-enter">
+                <td><input type="checkbox" name="ids" class="todo-checkbox" th:aria-label="#{todo.select.one}"></td>
+                <td>
+                    <span th:if="${canReorder}" class="todo-drag-handle" draggable="true" th:title="#{sort.drag.handle}" aria-hidden="true">⠿</span>
+                    <a class="link" data-quick-title th:href="@{/todos/{id}(id='__id__')}"></a>
+                </td>
+                <td data-quick-category th:text="${#messages.msgOrNull('category.' + (category == '' ? 'プログラミング' : category)) ?: (category == '' ? 'プログラミング' : category)}"></td>
+                <td th:text="#{priority.medium}">中</td>
+                <td th:text="#{value.none}">（入力なし）</td>
+                <td th:text="#{todo.incomplete}">未完了</td>
+                <td>
+                    <a class="link" th:href="@{/todos/{id}/edit(id='__id__')}" th:text="#{todo.edit}">編集</a>
+                    <a class="link" th:href="@{/todos/{id}/delete(id='__id__')}" th:text="#{todo.delete}">削除</a>
+                    <label><input type="checkbox" name="includeSubtasks" value="true" checked>
+                        <span th:text="#{todo.duplicate.subtasks}">サブタスクも複製</span>
+                    </label>
+                    <button class="btn" type="submit" data-quick-duplicate th:text="#{todo.duplicate}">複製</button>
+                </td>
+            </tr>
+        </template>
+        <script th:src="@{/js/todo-quick-entry.js}" defer></script>
         <script th:if="${canReorder}" th:src="@{/js/todo-reorder.js}" defer></script>
         <script th:inline="javascript">
             const selectAll = document.getElementById('select-all');
-            const todoCheckboxes = document.querySelectorAll('.todo-checkbox');
+            const todoCheckboxes = () => document.querySelectorAll('#todo-list .todo-checkbox');
             const bulkForm = document.getElementById('bulk-form');
             const countLabel = document.getElementById('selection-count');
             const bulkButtons = bulkForm.querySelectorAll('[data-bulk-status], #bulk-delete');
 
             function updateSelection() {
-                const count = Array.from(todoCheckboxes).filter((item) => item.checked).length;
+                const count = Array.from(todoCheckboxes()).filter((item) => item.checked).length;
                 countLabel.textContent = countLabel.dataset.template.replace('{0}', String(count));
                 bulkButtons.forEach((button) => { button.disabled = count === 0; });
                 if (selectAll) {
-                    selectAll.checked = count > 0 && count === todoCheckboxes.length;
-                    selectAll.indeterminate = count > 0 && count < todoCheckboxes.length;
+                    selectAll.checked = count > 0 && count === todoCheckboxes().length;
+                    selectAll.indeterminate = count > 0 && count < todoCheckboxes().length;
                 }
             }
 
             if (selectAll) {
                 selectAll.addEventListener('change', () => {
-                    todoCheckboxes.forEach((checkbox) => {
+                    todoCheckboxes().forEach((checkbox) => {
                         checkbox.checked = selectAll.checked;
                     });
                     updateSelection();
                 });
             }
 
-            todoCheckboxes.forEach((checkbox) => {
-                checkbox.addEventListener('change', updateSelection);
+            bulkForm.addEventListener('change', (event) => {
+                if (event.target.matches('.todo-checkbox')) updateSelection();
             });
+            document.addEventListener('todo:created', updateSelection);
             updateSelection();
             window.addEventListener('pageshow', updateSelection);
             bulkForm.addEventListener('submit', (event) => {
@@ -136,7 +174,7 @@
             });
 
             function confirmSelectedDeletion() {
-                const selectedCount = Array.from(todoCheckboxes).filter((checkbox) => checkbox.checked).length;
+                const selectedCount = Array.from(todoCheckboxes()).filter((checkbox) => checkbox.checked).length;
                 if (selectedCount === 0) {
                     alert(/*[[#{todo.select.required}]]*/ '');
                     return false;

@@ -802,6 +802,40 @@ class UserManagementTests {
         assertThat(tags.findNames(copyId)).isEmpty();
     }
 
+    @Test
+    @Transactional
+    void quickEntryUsesTheExistingValidatedApiAndChecksCsrf() throws Exception {
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
+        var admin = login(mvc, "administrator", "admin-test-password");
+        var page = mvc.perform(get("/todos").session(admin)).andExpect(status().isOk()).andReturn();
+        String token = csrf(page);
+        assertThat(page.getResponse().getContentAsString()).contains("quick-entry", "quick-row-template",
+                "todo-quick-entry.js", "csrf-header", "data-category=\"プログラミング\"", "id=\"todo-list\"");
+        mvc.perform(get("/todos").session(admin).param("category", "デザイン"))
+                .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("data-category=\"デザイン\"")));
+        String json = "{\"title\":\"Quick fixture\",\"category\":\"プログラミング\",\"priority\":2,\"completed\":false}";
+        mvc.perform(post("/api/todo").session(admin).contentType("application/json")
+                .header("X-Requested-With", "XMLHttpRequest").content(json)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/todo").session(admin).contentType("application/json")
+                .header("X-Requested-With", "XMLHttpRequest").header("X-CSRF-TOKEN", "invalid").content(json))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/todo").session(admin).contentType("application/json")
+                .header("X-Requested-With", "XMLHttpRequest").header("X-CSRF-TOKEN", token).content(json))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.title").value("Quick fixture"))
+                .andExpect(jsonPath("$.data.priority").value(2)).andExpect(jsonPath("$.data.completed").value(false));
+        mvc.perform(post("/api/todo").session(admin).contentType("application/json")
+                .header("X-Requested-With", "XMLHttpRequest").header("X-CSRF-TOKEN", token)
+                .content("{\"title\":\" \",\"category\":\"プログラミング\",\"priority\":2}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.data[0].field").value("title"));
+        mvc.perform(post("/api/todo").session(admin).contentType("application/json")
+                .header("X-Requested-With", "XMLHttpRequest").header("X-CSRF-TOKEN", token)
+                .content("{\"title\":\"" + "x".repeat(256) + "\",\"category\":\"プログラミング\",\"priority\":2}"))
+                .andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM todos WHERE title = 'Quick fixture'", Integer.class)).isEqualTo(1);
+    }
+
     private org.springframework.mock.web.MockHttpSession login(MockMvc mvc, String username, String password)
             throws Exception {
         var loginPage = mvc.perform(get("/login")).andExpect(status().isOk()).andReturn();
